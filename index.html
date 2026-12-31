@@ -515,6 +515,8 @@
     let queueModalLang = "EN", queueRandomSeedMap = {}, srsJustRated = false;
     let pendingCloudRaw = null, editorSection = "core", editorDraft = null, toastTimer = null;
 
+    let mediaRecorder = null, recChunks = [], recAudioUrl = null, recTimer = null, recSeconds = 0, isRecording = false;
+
     function todayIso() { return new Date().toISOString().slice(0, 10); }
     function escapeHtml(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
     function pluralChmura(n) { const a = Math.abs(Number(n) || 0), m10 = a % 10, m100 = a % 100; if (a === 1) return "chmura"; if (m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) return "chmury"; return "chmur"; }
@@ -531,6 +533,13 @@
     function showToast(msg) { const box = document.getElementById("toastBox"); if (!box) return; box.textContent = msg; box.classList.remove("hidden"); clearTimeout(toastTimer); toastTimer = setTimeout(() => box.classList.add("hidden"), 2600); }
     function openModal(id) { const el = document.getElementById(id); if (el) el.classList.remove("hidden"); }
     function closeModal(id) { const el = document.getElementById(id); if (el) el.classList.add("hidden"); }
+
+    function formatRecTime(sec) {
+      const s = Math.max(0, Number(sec) || 0);
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+    }
 
     function loadSyncCfg() {
       try {
@@ -767,148 +776,357 @@
       saveAppStore(true); renderLanguageBar(); renderBreadcrumbs(); updateStatusBadges(); renderMainTabs();
       if (currentTab === "editor") openEditorView(); else switchTab(currentTab);
     }
+
     function speakText(text, rate = 0.95, onEnd = null) {
-      if (!text || !("speechSynthesis" in window)) { if (onEnd) onEnd(); return; }
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text); u.lang = DATA.lang_code || "en-GB"; u.rate = rate; if (onEnd) u.onend = onEnd; window.speechSynthesis.speak(u);
-    }
-
-    function renderNodeCard() {
-      const node = DATA.nodes.find((n) => n.node_id === selectedNodeId) || DATA.nodes[0];
-      const box = document.getElementById("nodeCard");
-      if (!node || !box) return;
-      const isHidden = zakryjMode && !zakryjRevealed.has(node.node_id);
-      const st = getCurrentState();
-      const inSrs = (st.srsSelectedIds || []).includes(node.node_id);
-      const jumpTarget = node.target_cloud_id ? getCloudById(node.target_cloud_id) : null;
-      const lShort = String(DATA.lang_short || "EN").toUpperCase();
-      const coreDefL2 = (node.relation === "core" && DATA.core && DATA.core.def_l2) ? DATA.core.def_l2 : "";
-      const maskedSentence = sentenceMasked ? node.sentence_l2.replace(new RegExp(node.label_l2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[...]") : node.sentence_l2;
-
-      if (nodeCardCollapsed) {
-        box.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="text-sm font-extrabold text-[#1E3A5F]">${isHidden ? "[?]" : escapeHtml(node.label_l2)}</span><button type="button" onclick="nodeCardCollapsed=false; renderNodeCard();" class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-700">Rozwiń ▾</button></div>`;
+      if (!text || !("speechSynthesis" in window)) {
+        if (onEnd) onEnd();
         return;
       }
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(String(text));
+        u.lang = DATA.lang_code || "en-GB";
+        u.rate = Number(rate) || 0.95;
+        if (onEnd) u.onend = onEnd;
+        window.speechSynthesis.speak(u);
+      } catch (e) {
+        showToast("Przeglądarka nie uruchomiła syntezatora mowy.");
+        if (onEnd) onEnd();
+      }
+    }
+
+    window.speakNodeById = function(nodeId) {
+      const n = DATA.nodes.find((x) => x.node_id === nodeId);
+      if (n) speakText(n.label_l2, 0.95);
+    };
+    window.speakPlaylistIdx = function(idx) {
+      const n = DATA.nodes[idx];
+      if (n) speakText(`${n.label_l2}. ${n.sentence_l2}`, 0.95);
+    };
+    window.speakShadowing = function(idx, rate) {
+      const items = (DATA.exercises && DATA.exercises.shadowing_items) || [];
+      if (items[idx]) speakText(items[idx].text_l2, rate);
+    };
+    window.speakTranslate = function(idx) {
+      const items = (DATA.exercises && DATA.exercises.translate_pool) || [];
+      if (items[idx]) speakText(items[idx].text_l2, 0.95);
+    };
+    window.speakSynonymWord = function(idx) {
+      const mod = DATA.exercises && DATA.exercises.synonyms_module;
+      const c = mod && mod.contrasts && mod.contrasts[idx];
+      if (c && c.word) speakText(c.word, 0.95);
+    };
+    window.speakSynonymDef = function(idx) {
+      const mod = DATA.exercises && DATA.exercises.synonyms_module;
+      const c = mod && mod.contrasts && mod.contrasts[idx];
+      if (!c) return;
+      const linked = getAllClouds().find((cl) => String(cl.core?.term_l2 || "").toLowerCase() === String(c.word || "").toLowerCase());
+      const def = c.def_l2 || (linked && linked.core && linked.core.def_l2) || c.delta_meaning || "";
+      if (def) speakText(def, 0.95);
+    };
+
+    window.selectNode = function(nodeId) {
+      selectedNodeId = nodeId;
+      if (zakryjMode) zakryjRevealed.add(nodeId);
+      renderNodeCard();
+      renderCloudSvg();
+    };
+    window.toggleNodeSrs = function(nodeId) {
+      const st = getCurrentState();
+      const set = new Set(st.srsSelectedIds || []);
+      if (set.has(nodeId)) set.delete(nodeId); else set.add(nodeId);
+      st.srsSelectedIds = Array.from(set);
+      saveAppStore();
+      renderNodeCard();
+      renderCloudSvg();
+    };
+    function renderNodeCard() {
+      const box = document.getElementById("nodeCard");
+      if (!box) return;
+      const n = DATA.nodes.find((x) => x.node_id === selectedNodeId) || DATA.nodes[0];
+      if (!n) { box.innerHTML = `<div class="text-xs text-slate-500">Brak węzłów w tej chmurze.</div>`; return; }
+      const st = getCurrentState();
+      const inSrs = (st.srsSelectedIds || []).includes(n.node_id);
+      const masked = zakryjMode && !zakryjRevealed.has(n.node_id);
       box.innerHTML = `
         <div class="flex flex-wrap items-start justify-between gap-2">
-          <div class="min-w-0">
+          <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-lg font-extrabold text-[#1E3A5F]">${isHidden ? "[?]" : escapeHtml(node.label_l2)}</span>
-              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold uppercase text-slate-600">${escapeHtml(node.relation)}</span>
-              ${inSrs ? '<span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800">● W SRS</span>' : ""}
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold uppercase text-slate-600">${escapeHtml(n.relation)}</span>
+              <h3 class="text-base font-extrabold text-[#1E3A5F]">${masked ? "[?]" : escapeHtml(n.label_l2)}</h3>
+              <button type="button" onclick="speakNodeById('${escapeHtml(n.node_id)}')" class="px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold hover:bg-indigo-50">🔊</button>
+              ${n.target_cloud_id ? `<button type="button" onclick="switchCloud('${escapeHtml(n.target_cloud_id)}', true)" class="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100">↗ Otwórz chmurę</button>` : ""}
             </div>
-            <div class="text-xs font-semibold text-indigo-800 mt-0.5">PL: ${escapeHtml(node.label_l1 || node.label_pl_short)}</div>
-            ${coreDefL2 ? `<div class="text-xs text-slate-700 mt-1"><span class="font-bold text-slate-500">${escapeHtml(lShort)}:</span> ${isHidden ? "[?] definicja ukryta do odsłonięcia" : escapeHtml(coreDefL2)}</div>` : ""}
-            <div class="text-[11px] text-slate-500 mt-1">${isHidden ? "[?] Notatka ukryta do odsłonięcia" : escapeHtml(node.context_note || "")}</div>
+            <div class="text-xs font-semibold text-slate-700 mt-1">${escapeHtml(n.label_l1 || n.label_pl_short || "")}</div>
+            ${n.context_note ? `<div class="text-[11px] text-slate-500 mt-0.5">${escapeHtml(n.context_note)}</div>` : ""}
+            ${n.sentence_l2 ? `<div class="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs"><div class="font-semibold text-slate-800">${escapeHtml(n.sentence_l2)}</div><div class="text-slate-500 mt-0.5">${escapeHtml(n.sentence_pl || "")}</div></div>` : ""}
           </div>
-          <div class="flex flex-wrap items-center gap-1.5">
-            ${!isHidden ? `<button type="button" onclick="speakText(${JSON.stringify(node.label_l2)})" class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold hover:bg-slate-200">🔊</button>` : ""}
-            <button type="button" onclick="${isHidden ? `zakryjRevealed.add('${escapeHtml(node.node_id)}'); renderNodeCard(); renderCloudSvg();` : "sentenceMasked=!sentenceMasked; renderNodeCard();"}" class="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 hover:bg-indigo-100">${isHidden ? "Odsłoń [?]" : (sentenceMasked ? "Pokaż zdanie" : "Luka [...]")}</button>
-            <button type="button" onclick="toggleNodeSrs('${escapeHtml(node.node_id)}')" class="px-2.5 py-1 rounded-lg border text-xs font-bold ${inSrs ? "bg-emerald-50 border-emerald-300 text-emerald-800" : "bg-white border-slate-200 text-slate-700"}">${inSrs ? "✓ SRS" : "+ SRS"}</button>
-            ${node.target_cloud_id ? (jumpTarget ? `<button type="button" onclick="switchCloud('${escapeHtml(node.target_cloud_id)}', true)" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Otwórz chmurę: ${escapeHtml(jumpTarget.core.term_l2)} ↗</button>` : `<button type="button" onclick="openLibraryModal(); setLibraryModalTab('upload');" class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">+ Wgraj ${escapeHtml(node.label_l2)}</button>`) : ""}
-            <button type="button" onclick="editorSection='nodes'; switchTab('editor');" title="Edytuj w Edytorze chmury" class="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900">✎</button>
-            <button type="button" onclick="nodeCardCollapsed=true; renderNodeCard();" class="px-2 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600">Zwiń ▴</button>
+          <div class="flex flex-col gap-1.5 shrink-0">
+            <button type="button" onclick="toggleNodeSrs('${escapeHtml(n.node_id)}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${inSrs ? "bg-emerald-50 border-emerald-300 text-emerald-800" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"}">${inSrs ? "✓ W kolejce SRS" : "+ Dodaj do SRS"}</button>
           </div>
-        </div>
-        <div class="mt-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs flex flex-col gap-0.5">
-          <div class="font-semibold text-slate-800">${isHidden ? "[?] Przykładowe zdanie ukryte" : escapeHtml(maskedSentence)}</div>
-          <div class="text-slate-500">${showPlUnderNodes ? escapeHtml(node.sentence_pl || "") : "(tłumaczenie PL ukryte)"}</div>
         </div>`;
     }
 
-    function toggleNodeSrs(nodeId) {
-      const st = getCurrentState(); st.srsSelectedIds = st.srsSelectedIds || [];
-      const i = st.srsSelectedIds.indexOf(nodeId); if (i === -1) st.srsSelectedIds.push(nodeId); else st.srsSelectedIds.splice(i, 1);
-      saveAppStore(); renderNodeCard(); renderCloudSvg();
-    }
-    function computeNodePositions(nodes) {
-      const cx = 550, cy = 270, pos = {}, others = nodes.filter((n) => n.relation !== "core"), core = nodes.find((n) => n.relation === "core") || nodes[0];
-      if (core) pos[core.node_id] = { x: cx, y: cy };
-      others.forEach((n, idx) => { const angle = (2 * Math.PI * idx) / Math.max(1, others.length) - Math.PI / 2; pos[n.node_id] = { x: Math.round(cx + 380 * Math.cos(angle)), y: Math.round(cy + 190 * Math.sin(angle)) }; });
-      return pos;
-    }
     function renderCloudSvg() {
-      const svg = document.getElementById("cloudSvg"); if (!svg) return;
-      const pos = computeNodePositions(DATA.nodes), core = DATA.nodes.find((n) => n.relation === "core") || DATA.nodes[0], srsSet = new Set(getCurrentState().srsSelectedIds || []);
-      const lines = DATA.nodes.filter((n) => n.node_id !== core.node_id).map((n) => {
-        const p1 = pos[core.node_id], p2 = pos[n.node_id], color = n.relation === "synonym" ? "#2563EB" : n.relation === "antonym" ? "#E11D48" : n.relation === "grammar_family" ? "#7C3AED" : "#0F766E";
-        return `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${color}" stroke-width="2" stroke-dasharray="${n.relation === 'synonym' ? '6 4' : ''}" opacity="0.45" />`;
+      const svg = document.getElementById("cloudSvg");
+      if (!svg) return;
+      const nodes = DATA.nodes || [];
+      if (!nodes.length) { svg.innerHTML = ""; return; }
+      const st = getCurrentState(), srsSet = new Set(st.srsSelectedIds || []);
+      const cx = 550, cy = 270;
+      const core = nodes[0];
+      const satellites = nodes.slice(1);
+      const pos = [{ x: cx, y: cy, n: core }];
+      const rx = 380, ry = 185;
+      satellites.forEach((n, i) => {
+        const angle = (2 * Math.PI * i) / Math.max(1, satellites.length) - Math.PI / 2;
+        pos.push({ x: Math.round(cx + rx * Math.cos(angle)), y: Math.round(cy + ry * Math.sin(angle)), n });
+      });
+      const lines = pos.slice(1).map((p) => `<line x1="${cx}" y1="${cy}" x2="${p.x}" y2="${p.y}" stroke="#CBD5E1" stroke-width="2" />`).join("");
+      const circles = pos.map((p, idx) => {
+        const n = p.n, isCore = idx === 0, isSel = n.node_id === selectedNodeId, inSrs = srsSet.has(n.node_id);
+        const masked = zakryjMode && !zakryjRevealed.has(n.node_id);
+        const fill = isCore ? "#1E3A5F" : (isSel ? "#EEF2FF" : "#FFFFFF");
+        const stroke = isSel ? "#4F46E5" : (inSrs ? "#10B981" : "#CBD5E1");
+        const txtFill = isCore ? "#FFFFFF" : "#1E3A5F";
+        const label = masked ? "[?]" : String(n.label_l2 || "");
+        const pl = showPlUnderNodes ? String(n.label_pl_short || "") : "";
+        const w = isCore ? 170 : 150, h = pl ? 58 : 44;
+        return `
+          <g class="svg-node" onclick="selectNode('${escapeHtml(n.node_id)}')">
+            <rect x="${p.x - w / 2}" y="${p.y - h / 2}" width="${w}" height="${h}" rx="14" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 3 : 2}" />
+            <text x="${p.x}" y="${p.y + (pl ? -4 : 5)}" text-anchor="middle" font-size="${isCore ? 14 : 12}" font-weight="800" fill="${txtFill}">${escapeHtml(label)}</text>
+            ${pl ? `<text x="${p.x}" y="${p.y + 15}" text-anchor="middle" font-size="10" font-weight="600" fill="${isCore ? "#CBD5E1" : "#64748B"}">${escapeHtml(pl)}</text>` : ""}
+          </g>`;
       }).join("");
-      const nodesSvg = DATA.nodes.map((n) => {
-        const p = pos[n.node_id], isCore = n.node_id === core.node_id, isSel = n.node_id === selectedNodeId, isHidden = zakryjMode && !zakryjRevealed.has(n.node_id);
-        const fill = isSel ? "#1D4ED8" : isCore ? "#1E3A5F" : n.relation === "synonym" ? "#EFF6FF" : n.relation === "antonym" ? "#FFF1F2" : n.relation === "grammar_family" ? "#F5F3FF" : "#F0FDFA";
-        const stroke = isSel ? "#1E40AF" : isCore ? "#0F172A" : n.relation === "synonym" ? "#3B82F6" : n.relation === "antonym" ? "#F43F5E" : n.relation === "grammar_family" ? "#8B5CF6" : "#14B8A6";
-        const txtCol = (isSel || isCore) ? "#FFFFFF" : "#0F172A", subCol = (isSel || isCore) ? "#E2E8F0" : "#475569", w = isCore ? 176 : 168, h = isCore ? 66 : 58;
-        const label = isHidden ? "[?]" : (n.label_l2 + (n.target_cloud_id ? " ↗" : ""));
-        return `<g class="svg-node" onclick="onSvgNodeClick('${escapeHtml(n.node_id)}')" ondblclick="${n.target_cloud_id ? `switchCloud('${escapeHtml(n.target_cloud_id)}', true)` : ''}"><rect x="${p.x - w/2}" y="${p.y - h/2}" width="${w}" height="${h}" rx="16" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 3 : 2}" />${srsSet.has(n.node_id) ? `<circle cx="${p.x + w/2 - 12}" cy="${p.y - h/2 + 12}" r="4.5" fill="#10B981" />` : ""}<text x="${p.x}" y="${p.y - (showPlUnderNodes ? 4 : -4)}" text-anchor="middle" fill="${txtCol}" font-size="${isCore ? 15 : 13}" font-weight="800">${escapeHtml(label)}</text>${showPlUnderNodes ? `<text x="${p.x}" y="${p.y + 15}" text-anchor="middle" fill="${subCol}" font-size="10.5" font-weight="600">${escapeHtml(n.label_pl_short)}</text>` : ""}</g>`;
-      }).join("");
-      svg.innerHTML = lines + nodesSvg;
+      svg.innerHTML = lines + circles;
     }
-    function onSvgNodeClick(nodeId) { selectedNodeId = nodeId; if (zakryjMode) zakryjRevealed.add(nodeId); renderNodeCard(); renderCloudSvg(); }
 
     function renderCloze() {
-      const items = (DATA.exercises && DATA.exercises.cloze_items) || [], rounds = [...new Set(items.map((x) => x.round || 1))].sort();
-      if (!rounds.includes(currentClozeRound)) currentClozeRound = rounds[0] || 1;
-      document.getElementById("clozeRoundBtns").innerHTML = rounds.map((r) => `<button type="button" onclick="currentClozeRound=${r}; renderCloze();" class="px-2.5 py-1 rounded-lg text-xs font-bold ${r === currentClozeRound ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"}">Runda ${r}</button>`).join("");
-      const st = getCurrentState();
-      document.getElementById("clozeList").innerHTML = items.filter((x) => (x.round || 1) === currentClozeRound).map((item, idx) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col gap-1.5"><div class="text-[11px] font-bold text-indigo-800">${idx + 1}. ${escapeHtml(item.prompt_pl)} <span class="text-slate-400 font-normal">(${escapeHtml(item.hint || "")})</span></div><div class="text-xs font-semibold text-slate-800">${escapeHtml(item.sentence_with_blank)}</div><input type="text" data-cloze-id="${escapeHtml(item.id)}" value="${escapeHtml((st.clozeAnswers || {})[item.id] || "")}" placeholder="Wpisz odpowiedź..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" /><div id="clozeRes_${escapeHtml(item.id)}" class="text-[11px] font-bold"></div></div>`).join("") || `<div class="text-xs text-slate-500">Brak luk w tej chmurze.</div>`;
+      const items = (DATA.exercises && DATA.exercises.cloze_items) || [];
+      const rounds = Array.from(new Set(items.map((x) => x.round || 1))).sort((a, b) => a - b);
+      if (rounds.length && !rounds.includes(currentClozeRound)) currentClozeRound = rounds[0];
+      document.getElementById("clozeRoundBtns").innerHTML = rounds.map((r) => `<button type="button" onclick="currentClozeRound=${r}; renderCloze();" class="px-3 py-1 rounded-lg text-xs font-bold ${currentClozeRound === r ? "bg-[#1E3A5F] text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}">Runda ${r}</button>`).join("");
+      const st = getCurrentState(), ans = st.clozeAnswers || {};
+      const shown = items.filter((x) => (x.round || 1) === currentClozeRound);
+      document.getElementById("clozeList").innerHTML = shown.map((it, idx) => `
+        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col gap-1.5 text-xs">
+          <div class="font-bold text-slate-700">${idx + 1}. ${escapeHtml(it.prompt_pl || "")} <span class="text-slate-400 font-normal">${it.hint ? `(${escapeHtml(it.hint)})` : ""}</span></div>
+          <div class="text-slate-800">${escapeHtml(it.sentence_with_blank || "")}</div>
+          <input type="text" data-cloze-id="${escapeHtml(it.id)}" value="${escapeHtml(ans[it.id] || "")}" placeholder="Wpisz brakujący zwrot..." class="cloze-input px-3 py-1.5 rounded-lg border border-slate-300 bg-white max-w-sm" />
+        </div>`).join("") || `<div class="text-xs text-slate-500">Brak luk w tej chmurze.</div>`;
     }
     function checkCloze() {
-      const items = ((DATA.exercises && DATA.exercises.cloze_items) || []).filter((x) => (x.round || 1) === currentClozeRound); if (!items.length) return;
-      const st = getCurrentState(); st.clozeAnswers = st.clozeAnswers || {}; let ok = 0;
-      items.forEach((item) => {
-        const inp = document.querySelector(`[data-cloze-id="${item.id}"]`), val = (inp ? inp.value : "").trim().toLowerCase(); st.clozeAnswers[item.id] = inp ? inp.value : "";
-        const good = [item.answer, ...(item.accepted_variants || [])].map((s) => String(s || "").trim().toLowerCase()).includes(val); if (good) ok++;
-        const res = document.getElementById("clozeRes_" + item.id); if (res) { res.textContent = good ? "✓ Poprawnie!" : `✗ Poprawna odpowiedź: ${item.answer}`; res.className = `text-[11px] font-bold ${good ? "text-emerald-700" : "text-rose-700"}`; }
+      const items = ((DATA.exercises && DATA.exercises.cloze_items) || []).filter((x) => (x.round || 1) === currentClozeRound);
+      const st = getCurrentState(); st.clozeAnswers = st.clozeAnswers || {};
+      let ok = 0;
+      document.querySelectorAll(".cloze-input").forEach((inp) => {
+        const id = inp.dataset.clozeId, val = inp.value.trim();
+        st.clozeAnswers[id] = val;
+        const it = items.find((x) => x.id === id);
+        if (!it) return;
+        const accepted = [it.answer, ...(it.accepted_variants || [])].map((s) => String(s || "").trim().toLowerCase());
+        const good = accepted.includes(val.toLowerCase());
+        if (good) ok++;
+        inp.className = `cloze-input px-3 py-1.5 rounded-lg border max-w-sm ${good ? "border-emerald-500 bg-emerald-50" : "border-rose-400 bg-rose-50"}`;
       });
-      const pct = Math.round((ok / items.length) * 100); st.clozeScore = pct; saveAppStore();
-      document.getElementById("clozeScoreLabel").textContent = `Wynik: ${ok}/${items.length} (${pct}%)`; updateStatusBadges();
+      const pct = items.length ? Math.round((ok / items.length) * 100) : 0;
+      st.clozeScore = pct; saveAppStore(); updateStatusBadges();
+      document.getElementById("clozeScoreLabel").textContent = `Wynik: ${ok}/${items.length} (${pct}%)`;
     }
+
     function renderShadowing() {
       const items = (DATA.exercises && DATA.exercises.shadowing_items) || [];
-      document.getElementById("shadowingList").innerHTML = items.map((s) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col gap-2"><div class="text-sm font-bold text-[#1E3A5F]">${escapeHtml(s.text_l2)}</div><div class="text-[11px] text-indigo-700 font-semibold">${escapeHtml(s.stress_guide || "")}</div><div class="text-xs text-slate-500">${escapeHtml(s.text_pl)}</div><div class="flex flex-wrap gap-1.5">${(s.rates || [0.75, 0.9, 1.0]).map((r) => `<button type="button" onclick="speakText(${JSON.stringify(s.text_l2)}, ${r})" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-xs font-bold hover:bg-indigo-50">▶ ${r}x</button>`).join("")}</div></div>`).join("") || `<div class="text-xs text-slate-500">Brak zdań shadowing.</div>`;
+      document.getElementById("shadowingList").innerHTML = items.map((s, idx) => `
+        <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-2">
+          <div class="text-sm font-extrabold text-[#1E3A5F]">${escapeHtml(s.text_l2 || "")}</div>
+          ${s.stress_guide ? `<div class="text-[11px] font-semibold text-indigo-700">${escapeHtml(s.stress_guide)}</div>` : ""}
+          <div class="text-xs text-slate-500">${escapeHtml(s.text_pl || "")}</div>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <button type="button" onclick="speakShadowing(${idx}, 0.75)" class="px-3 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-900 hover:bg-indigo-100">▶ 0.75x</button>
+            <button type="button" onclick="speakShadowing(${idx}, 0.9)" class="px-3 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 hover:bg-slate-200">▶ 0.9x</button>
+            <button type="button" onclick="speakShadowing(${idx}, 1.0)" class="px-3 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800 hover:bg-slate-200">▶ 1x</button>
+          </div>
+        </div>`).join("") || `<div class="text-xs text-slate-500">Brak zdań shadowing w tej chmurze.</div>`;
     }
+
     function renderTranslate() {
       const items = (DATA.exercises && DATA.exercises.translate_pool) || [];
-      document.getElementById("translateList").innerHTML = items.map((t, i) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col gap-2"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-slate-800">${i + 1}. ${escapeHtml(t.text_l2)}</span><button type="button" onclick="speakText(${JSON.stringify(t.text_l2)})" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs">🔊</button></div><button type="button" onclick="document.getElementById('trAns_${i}').classList.toggle('hidden')" class="self-start px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-800">Pokaż wzorzec PL</button><div id="trAns_${i}" class="hidden p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-950">${escapeHtml(t.ref_pl)}</div></div>`).join("") || `<div class="text-xs text-slate-500">Brak zdań do tłumaczenia.</div>`;
+      document.getElementById("translateList").innerHTML = items.map((t, idx) => `
+        <div class="p-3.5 rounded-xl border border-slate-200 bg-white flex flex-col gap-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="text-sm font-bold text-slate-900">${idx + 1}. ${escapeHtml(t.text_l2 || "")}</div>
+            <button type="button" onclick="speakTranslate(${idx})" class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold hover:bg-indigo-50 shrink-0">🔊</button>
+          </div>
+          <div>
+            <button type="button" onclick="document.getElementById('trAns_${idx}').classList.toggle('hidden')" class="px-3 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 hover:bg-indigo-100">Pokaż wzorzec PL</button>
+          </div>
+          <div id="trAns_${idx}" class="hidden p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs text-slate-700">
+            <div class="font-semibold">${escapeHtml(t.ref_pl || "")}</div>
+            ${t.alt_pl_notes ? `<div class="text-slate-500 mt-0.5">${escapeHtml(t.alt_pl_notes)}</div>` : ""}
+          </div>
+        </div>`).join("") || `<div class="text-xs text-slate-500">Brak zdań do tłumaczenia.</div>`;
     }
+
     function renderAudioPlaylist() {
-      document.getElementById("audioPlaylist").innerHTML = DATA.nodes.map((n, i) => `<div class="p-2.5 rounded-xl border ${audioActiveIdx === i ? "border-indigo-500 bg-indigo-50" : "border-slate-200 bg-white"} flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-extrabold text-[#1E3A5F]">${escapeHtml(n.label_l2)} <span class="font-normal text-slate-500">— ${escapeHtml(n.label_pl_short)}</span></div><div class="text-[11px] text-slate-600 truncate">${escapeHtml(n.sentence_l2)}</div></div><button type="button" onclick="speakText(${JSON.stringify(n.label_l2 + '. ' + n.sentence_l2)})" class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold">▶</button></div>`).join("");
+      document.getElementById("audioPlaylist").innerHTML = (DATA.nodes || []).map((n, idx) => `
+        <div class="p-2.5 rounded-xl border ${audioActiveIdx === idx ? "border-indigo-500 bg-indigo-50" : "border-slate-200 bg-white"} flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-[#1E3A5F]">${escapeHtml(n.label_l2)}</div>
+            <div class="text-[11px] text-slate-500 truncate">${escapeHtml(n.sentence_l2 || "")}</div>
+          </div>
+          <button type="button" onclick="speakPlaylistIdx(${idx})" class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold hover:bg-indigo-50 shrink-0">▶</button>
+        </div>`).join("");
     }
     function playAudioAll() {
-      audioPlaybackToken++; const token = audioPlaybackToken; let i = 0;
-      const next = () => { if (token !== audioPlaybackToken || i >= DATA.nodes.length) { audioActiveIdx = -1; renderAudioPlaylist(); return; } audioActiveIdx = i; renderAudioPlaylist(); const n = DATA.nodes[i++]; speakText(`${n.label_l2}. ${n.sentence_l2}`, 0.95, () => setTimeout(next, 350)); }; next();
+      const token = ++audioPlaybackToken;
+      const nodes = DATA.nodes || [];
+      let i = 0;
+      const next = () => {
+        if (token !== audioPlaybackToken || i >= nodes.length) { audioActiveIdx = -1; renderAudioPlaylist(); return; }
+        audioActiveIdx = i; renderAudioPlaylist();
+        const n = nodes[i++];
+        speakText(`${n.label_l2}. ${n.sentence_l2 || ""}`, 0.95, () => setTimeout(next, 350));
+      };
+      next();
     }
+
     function renderSynonyms() {
       const mod = DATA.exercises && DATA.exercises.synonyms_module, box = document.getElementById("synonymsContent");
       if (!mod) { box.innerHTML = `<div class="text-xs text-slate-500">Ta chmura nie ma modułu synonimów.</div>`; return; }
-      box.innerHTML = `<h2 class="text-sm font-extrabold text-[#1E3A5F]">Synonimy</h2><div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-950">${escapeHtml(mod.shared_frame || "")}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${(mod.contrasts || []).map((c) => `<div class="p-3 rounded-xl border border-slate-200 bg-white"><div class="text-sm font-extrabold text-[#1E3A5F]">${escapeHtml(c.word)} <span class="text-[10px] font-bold text-slate-500">(${escapeHtml(c.register_shift || "")})</span></div><div class="text-xs text-slate-600 mt-0.5">${escapeHtml(c.delta_meaning || "")}</div></div>`).join("")}</div>`;
+      const allClouds = getAllClouds();
+      box.innerHTML = `
+        <h2 class="text-sm font-extrabold text-[#1E3A5F]">Synonimy</h2>
+        <div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-950">${escapeHtml(mod.shared_frame || "")}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${(mod.contrasts || []).map((c, idx) => {
+            const linked = allClouds.find((cl) => String(cl.core?.term_l2 || "").toLowerCase() === String(c.word || "").toLowerCase());
+            const defL2 = c.def_l2 || (linked && linked.core && linked.core.def_l2) || "";
+            return `
+              <div class="p-3 rounded-xl border border-slate-200 bg-white flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="text-sm font-extrabold text-[#1E3A5F]">${escapeHtml(c.word)} <span class="text-[10px] font-bold text-slate-500">(${escapeHtml(c.register_shift || "")})</span></div>
+                  <button type="button" onclick="speakSynonymWord(${idx})" title="Odsłuchaj słowo" class="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold hover:bg-indigo-50 transition">🔊</button>
+                </div>
+                <div class="text-xs text-slate-600">${escapeHtml(c.delta_meaning || "")}</div>
+                ${defL2 ? `
+                  <div class="mt-1 p-2 rounded-lg bg-slate-50 border border-slate-100 flex items-start justify-between gap-2">
+                    <div class="text-[11px] text-slate-700 leading-snug"><span class="font-bold text-slate-500">EN:</span> ${escapeHtml(defL2)}</div>
+                    <button type="button" onclick="speakSynonymDef(${idx})" title="Odsłuchaj definicję EN" class="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[11px] font-bold hover:bg-indigo-50 transition shrink-0">🔊</button>
+                  </div>` : ""}
+              </div>`;
+          }).join("")}
+        </div>`;
     }
+
     function renderAntonyms() {
-      const items = (DATA.exercises && DATA.exercises.antonyms_module) || [];
-      document.getElementById("antonymsContent").innerHTML = `<h2 class="text-sm font-extrabold text-[#1E3A5F]">Antonimy</h2>` + (items.map((a) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70"><div class="text-sm font-extrabold text-rose-800">${escapeHtml(a.pair_l2)} <span class="text-xs font-normal text-slate-500">— ${escapeHtml(a.pair_pl)}</span></div><div class="text-xs text-slate-700 mt-1">${escapeHtml(a.direction_sentence_orig || "")} → <strong>${escapeHtml(a.direction_sentence_opposite || "")}</strong></div></div>`).join("") || `<div class="text-xs text-slate-500">Brak antonimów.</div>`);
+      const list = (DATA.exercises && DATA.exercises.antonyms_module) || [], box = document.getElementById("antonymsContent");
+      if (!list.length) { box.innerHTML = `<div class="text-xs text-slate-500">Brak modułu antonimów.</div>`; return; }
+      box.innerHTML = `<h2 class="text-sm font-extrabold text-[#1E3A5F]">Antonimy</h2><div class="flex flex-col gap-2.5">${list.map((a) => `
+        <div class="p-3 rounded-xl border border-slate-200 bg-white flex flex-col gap-1 text-xs">
+          <div class="text-sm font-extrabold text-[#1E3A5F]">${escapeHtml(a.pair_l2)} <span class="font-normal text-slate-500">— ${escapeHtml(a.pair_pl)}</span></div>
+          <div class="text-slate-600">− ${escapeHtml(a.direction_sentence_orig || "")}</div>
+          <div class="text-emerald-700 font-semibold">+ ${escapeHtml(a.direction_sentence_opposite || "")}</div>
+        </div>`).join("")}</div>`;
     }
+
     function renderMixedTest() {
-      const items = (DATA.exercises && DATA.exercises.mixed_test) || [], st = getCurrentState();
-      document.getElementById("mixedList").innerHTML = items.map((m, i) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col gap-1.5"><div class="text-[10px] font-extrabold uppercase text-indigo-700">${i + 1}. ${escapeHtml(m.label || m.type)}</div><div class="text-xs font-semibold text-slate-800 whitespace-pre-line">${escapeHtml(m.prompt)}</div><input type="text" data-mixed-id="${escapeHtml(m.id)}" value="${escapeHtml((st.mixedAnswers || {})[m.id] || "")}" placeholder="Twoja odpowiedź..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" /><div id="mixedRes_${escapeHtml(m.id)}" class="text-[11px] font-bold"></div></div>`).join("") || `<div class="text-xs text-slate-500">Brak pytań w teście mieszanym.</div>`;
+      const list = (DATA.exercises && DATA.exercises.mixed_test) || [], st = getCurrentState(), ans = st.mixedAnswers || {};
+      document.getElementById("mixedList").innerHTML = list.map((m, idx) => `
+        <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col gap-1.5 text-xs">
+          <div class="font-bold text-[#1E3A5F]">${idx + 1}. ${escapeHtml(m.label || m.type || "")}</div>
+          <div class="text-slate-800 whitespace-pre-line">${escapeHtml(m.prompt || "")}</div>
+          <input type="text" data-mixed-id="${escapeHtml(m.id)}" value="${escapeHtml(ans[m.id] || "")}" placeholder="Twoja odpowiedź..." class="mixed-input px-3 py-1.5 rounded-lg border border-slate-300 bg-white max-w-md" />
+          <div id="mixedExp_${escapeHtml(m.id)}" class="hidden text-[11px] text-slate-600"></div>
+        </div>`).join("") || `<div class="text-xs text-slate-500">Brak pytań w teście mieszanym.</div>`;
     }
     function checkMixedTest() {
-      const items = (DATA.exercises && DATA.exercises.mixed_test) || []; if (!items.length) return;
-      const st = getCurrentState(); st.mixedAnswers = st.mixedAnswers || {}; let ok = 0;
-      items.forEach((m) => {
-        const inp = document.querySelector(`[data-mixed-id="${m.id}"]`), val = (inp ? inp.value : "").trim().toLowerCase(); st.mixedAnswers[m.id] = inp ? inp.value : "";
-        const good = [m.answer, ...(m.accepted_answers || [])].map((s) => String(s || "").trim().toLowerCase()).includes(val); if (good) ok++;
-        const res = document.getElementById("mixedRes_" + m.id); if (res) { res.textContent = good ? `✓ Dobrze! ${m.explanation || ""}` : `✗ Wzorzec: ${m.answer}. ${m.explanation || ""}`; res.className = `text-[11px] font-bold ${good ? "text-emerald-700" : "text-rose-700"}`; }
+      const list = (DATA.exercises && DATA.exercises.mixed_test) || [], st = getCurrentState(); st.mixedAnswers = st.mixedAnswers || {};
+      let ok = 0;
+      document.querySelectorAll(".mixed-input").forEach((inp) => {
+        const id = inp.dataset.mixedId, val = inp.value.trim(); st.mixedAnswers[id] = val;
+        const m = list.find((x) => x.id === id); if (!m) return;
+        const accepted = (m.accepted_answers || [m.answer]).map((s) => String(s || "").trim().toLowerCase());
+        const good = accepted.includes(val.toLowerCase());
+        if (good) ok++;
+        inp.className = `mixed-input px-3 py-1.5 rounded-lg border max-w-md ${good ? "border-emerald-500 bg-emerald-50" : "border-rose-400 bg-rose-50"}`;
+        const exp = document.getElementById("mixedExp_" + id);
+        if (exp) { exp.textContent = (good ? "✓ Dobrze! " : `✗ Wzorzec: ${m.answer}. `) + (m.explanation || ""); exp.classList.remove("hidden"); }
       });
-      const pct = Math.round((ok / items.length) * 100); st.mixedScore = pct; saveAppStore();
-      document.getElementById("mixedScoreLabel").textContent = `Wynik: ${ok}/${items.length} (${pct}%)`; updateStatusBadges();
+      const pct = list.length ? Math.round((ok / list.length) * 100) : 0;
+      st.mixedScore = pct; saveAppStore(); updateStatusBadges();
+      document.getElementById("mixedScoreLabel").textContent = `Wynik: ${ok}/${list.length} (${pct}%)`;
     }
+
+    window.toggleSpeakingRecording = async function() {
+      if (isRecording && mediaRecorder) {
+        mediaRecorder.stop();
+        isRecording = false;
+        clearInterval(recTimer);
+        recTimer = null;
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast("Ta przeglądarka nie obsługuje nagrywania mikrofonu.");
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recChunks = [];
+        recSeconds = 0;
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(recChunks, { type: "audio/webm" });
+          if (recAudioUrl) URL.revokeObjectURL(recAudioUrl);
+          recAudioUrl = URL.createObjectURL(blob);
+          renderSpeaking();
+        };
+        mediaRecorder.start();
+        isRecording = true;
+        renderSpeaking();
+        recTimer = setInterval(() => {
+          recSeconds++;
+          const lbl = document.getElementById("recTimerLabel");
+          if (lbl) lbl.textContent = formatRecTime(recSeconds);
+        }, 1000);
+      } catch (err) {
+        showToast("Brak dostępu do mikrofonu: " + err.message);
+      }
+    };
+
+    window.clearSpeakingRecording = function() {
+      if (recAudioUrl) URL.revokeObjectURL(recAudioUrl);
+      recAudioUrl = null;
+      recSeconds = 0;
+      renderSpeaking();
+    };
+
     function renderSpeaking() {
       const sp = DATA.exercises && DATA.exercises.speaking_prompt, box = document.getElementById("speakingContent");
       if (!sp) { box.innerHTML = `<div class="text-xs text-slate-500">Brak zadania speaking.</div>`; return; }
       const chips = (sp.required_node_ids || []).map((id) => { const n = DATA.nodes.find((x) => x.node_id === id); return `<span class="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-900">${escapeHtml(n ? n.label_l2 : id)}</span>`; }).join("");
-      box.innerHTML = `<h2 class="text-sm font-extrabold text-[#1E3A5F]">Speaking (${sp.duration_sec || 60} s)</h2><p class="text-xs text-slate-700">${escapeHtml(sp.task_pl)}</p><div class="flex flex-wrap gap-1.5">${chips}</div><ul class="list-disc pl-5 text-xs text-slate-600 space-y-1">${(sp.self_check_criteria || []).map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`;
+      box.innerHTML = `
+        <h2 class="text-sm font-extrabold text-[#1E3A5F]">Speaking (${sp.duration_sec || 60} s)</h2>
+        <p class="text-xs text-slate-700">${escapeHtml(sp.task_pl)}</p>
+        <div class="flex flex-wrap gap-1.5">${chips}</div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="toggleSpeakingRecording()" class="px-3.5 py-2 rounded-xl text-xs font-bold text-white transition ${isRecording ? "bg-rose-600 hover:bg-rose-700 animate-pulse" : "bg-[#1E3A5F] hover:bg-slate-800"}">${isRecording ? "■ Stop nagrywania" : "● Nagraj odpowiedź"}</button>
+            <span id="recTimerLabel" class="font-mono text-xs font-bold text-slate-700">${formatRecTime(recSeconds)}</span>
+            ${isRecording ? '<span class="text-[11px] font-bold text-rose-600">Nagrywam z mikrofonu...</span>' : ""}
+          </div>
+          ${recAudioUrl ? `
+            <div class="flex flex-wrap items-center gap-2">
+              <audio controls src="${recAudioUrl}" class="h-9 flex-1 min-w-[200px]"></audio>
+              <a href="${recAudioUrl}" download="speaking_${escapeHtml(DATA.cloud_id)}.webm" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100">↓ Pobierz</a>
+              <button type="button" onclick="clearSpeakingRecording()" class="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100">Usuń</button>
+            </div>` : '<div class="text-[11px] text-slate-500">Kliknij „● Nagraj odpowiedź”, aby sprawdzić płynność i wymowę (wymaga zgody przeglądarki na mikrofon).</div>'}
+        </div>
+        <ul class="list-disc pl-5 text-xs text-slate-600 space-y-1">${(sp.self_check_criteria || []).map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`;
     }
+
     function getEffectiveQueueLang() { return (appStore.activeLang && appStore.activeLang !== "ALL") ? appStore.activeLang.toUpperCase() : (DATA?.lang_short ? DATA.lang_short.toUpperCase() : "EN"); }
     function getQueueMode(langCode) { return appStore.queueModeByLang?.[String(langCode || getEffectiveQueueLang()).toUpperCase()] || "SM2_CUSTOM"; }
     function setQueueMode(langCode, mode) {
@@ -995,18 +1213,112 @@
     }
     function openEditorView() {
       editorDraft = JSON.parse(JSON.stringify(DATA));
+      editorDraft.exercises = editorDraft.exercises || {};
+      editorDraft.exercises.cloze_items = Array.isArray(editorDraft.exercises.cloze_items) ? editorDraft.exercises.cloze_items : [];
+      editorDraft.exercises.shadowing_items = Array.isArray(editorDraft.exercises.shadowing_items) ? editorDraft.exercises.shadowing_items : [];
+      editorDraft.exercises.translate_pool = Array.isArray(editorDraft.exercises.translate_pool) ? editorDraft.exercises.translate_pool : [];
+      editorDraft.exercises.antonyms_module = Array.isArray(editorDraft.exercises.antonyms_module) ? editorDraft.exercises.antonyms_module : [];
       document.getElementById("editorSubtitle").textContent = `Edycja chmury: ${editorDraft.core.term_l2} (${editorDraft.cloud_id})`;
       document.getElementById("btnEditorResetBuiltIn").classList.toggle("hidden", !(isBuiltInCloud(editorDraft.cloud_id) && appStore.builtInOverridesRaw[editorDraft.cloud_id]));
-      const secs = [{ id: "core", label: "Rdzeń i metadane" }, { id: "nodes", label: `Węzły (${editorDraft.nodes.length})` }, { id: "raw", label: "Surowy JSON v1.0" }];
-      document.getElementById("editorSectionTabs").innerHTML = secs.map((s) => `<button type="button" onclick="editorSection='${s.id}'; renderEditorSection();" class="px-2.5 py-1 rounded-lg text-xs font-bold ${editorSection === s.id ? "bg-[#1E3A5F] text-white" : "bg-slate-100 text-slate-700"}">${s.label}</button>`).join("");
+      const synCount = (editorDraft.exercises.synonyms_module && Array.isArray(editorDraft.exercises.synonyms_module.contrasts)) ? editorDraft.exercises.synonyms_module.contrasts.length : 0;
+      const secs = [
+        { id: "core", label: "Rdzeń i metadane" },
+        { id: "nodes", label: `Węzły (${editorDraft.nodes.length})` },
+        { id: "cloze", label: `Luki (${editorDraft.exercises.cloze_items.length})` },
+        { id: "shadowing", label: `Shadowing (${editorDraft.exercises.shadowing_items.length})` },
+        { id: "translate", label: `Przetłumacz (${editorDraft.exercises.translate_pool.length})` },
+        { id: "audio", label: `Audio (${editorDraft.nodes.length})` },
+        { id: "synonyms", label: `Synonimy (${synCount})` },
+        { id: "antonyms", label: `Antonimy (${editorDraft.exercises.antonyms_module.length})` },
+        { id: "raw", label: "Surowy JSON v1.0" }
+      ];
+      document.getElementById("editorSectionTabs").innerHTML = secs.map((s) => `<button type="button" onclick="editorSection='${s.id}'; renderEditorSection();" class="px-2.5 py-1 rounded-lg text-xs font-bold ${editorSection === s.id ? "bg-[#1E3A5F] text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}">${s.label}</button>`).join("");
       renderEditorSection();
     }
     function renderEditorSection() {
       const body = document.getElementById("editorSectionBody"); if (!editorDraft || !body) return;
+      editorDraft.exercises = editorDraft.exercises || {};
       if (editorSection === "core") {
         body.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"><label class="flex flex-col gap-1 font-bold text-slate-700">Hasło (L2)<input type="text" value="${escapeHtml(editorDraft.core.term_l2)}" onchange="editorDraft.core.term_l2=this.value" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label><label class="flex flex-col gap-1 font-bold text-slate-700">Znaczenie (PL)<input type="text" value="${escapeHtml(editorDraft.core.term_l1)}" onchange="editorDraft.core.term_l1=this.value" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label><label class="flex flex-col gap-1 font-bold text-slate-700 sm:col-span-2">Definicja (EN / L2)<input type="text" value="${escapeHtml(editorDraft.core.def_l2 || '')}" onchange="editorDraft.core.def_l2=this.value" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label><label class="flex flex-col gap-1 font-bold text-slate-700">Poziom CEFR<input type="text" value="${escapeHtml(editorDraft.cefr)}" onchange="editorDraft.cefr=this.value" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label><label class="flex flex-col gap-1 font-bold text-slate-700">Język (kod)<input type="text" value="${escapeHtml(editorDraft.lang_short)}" onchange="editorDraft.lang_short=this.value.toUpperCase()" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label></div>`;
       } else if (editorSection === "nodes") {
         body.innerHTML = `<div class="flex justify-end"><button type="button" onclick="editorDraft.nodes.push({node_id:'custom_'+Date.now(),relation:'collocation',label_l2:'nowy zwrot',label_pl_short:'tłumaczenie',label_l1:'tłumaczenie',context_note:'',sentence_l2:'',sentence_pl:'',srs_default:false,target_cloud_id:null}); renderEditorSection();" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+ Dodaj nowy węzeł</button></div>` + editorDraft.nodes.map((n, i) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs"><input type="text" value="${escapeHtml(n.label_l2)}" onchange="editorDraft.nodes[${i}].label_l2=this.value" placeholder="Zwrot L2" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold" /><input type="text" value="${escapeHtml(n.label_pl_short)}" onchange="editorDraft.nodes[${i}].label_pl_short=this.value" placeholder="Etykieta PL (≤4 słowa)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" /><div class="flex gap-1"><input type="text" value="${escapeHtml(n.target_cloud_id || '')}" onchange="editorDraft.nodes[${i}].target_cloud_id=this.value||null" placeholder="target_cloud_id" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />${i > 0 ? `<button type="button" onclick="editorDraft.nodes.splice(${i},1); renderEditorSection();" class="px-2 rounded-lg bg-rose-100 text-rose-700 font-bold">Usuń</button>` : ""}</div></div>`).join("");
+      } else if (editorSection === "cloze") {
+        const list = editorDraft.exercises.cloze_items;
+        body.innerHTML = `
+          <div class="flex justify-between items-center"><span class="text-xs text-slate-500">Zdania z luką <code>___</code> (Active Cloze)</span><button type="button" onclick="editorDraft.exercises.cloze_items.push({id:'cl_'+Date.now(),round:1,node_id:'n_core',prompt_pl:'',sentence_with_blank:'',answer:'',accepted_variants:[],hint:''}); renderEditorSection();" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+ Dodaj lukę</button></div>
+          ${list.map((it, i) => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+              <input type="text" value="${escapeHtml(it.prompt_pl || '')}" onchange="editorDraft.exercises.cloze_items[${i}].prompt_pl=this.value" placeholder="Podpowiedź PL" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white sm:col-span-2" />
+              <input type="number" min="1" max="3" value="${escapeHtml(it.round || 1)}" onchange="editorDraft.exercises.cloze_items[${i}].round=Number(this.value)||1" placeholder="Runda" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+              <button type="button" onclick="editorDraft.exercises.cloze_items.splice(${i},1); renderEditorSection();" class="px-2 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-bold">Usuń</button>
+              <input type="text" value="${escapeHtml(it.sentence_with_blank || '')}" onchange="editorDraft.exercises.cloze_items[${i}].sentence_with_blank=this.value" placeholder="Zdanie z luką ___" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white sm:col-span-2" />
+              <input type="text" value="${escapeHtml(it.answer || '')}" onchange="editorDraft.exercises.cloze_items[${i}].answer=this.value" placeholder="Odpowiedź" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold" />
+              <input type="text" value="${escapeHtml(it.hint || '')}" onchange="editorDraft.exercises.cloze_items[${i}].hint=this.value" placeholder="Wskazówka (np. a...s)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+            </div>`).join("") || '<div class="text-xs text-slate-500">Brak luk — kliknij „+ Dodaj lukę”.</div>'}`;
+      } else if (editorSection === "shadowing") {
+        const list = editorDraft.exercises.shadowing_items;
+        body.innerHTML = `
+          <div class="flex justify-between items-center"><span class="text-xs text-slate-500">Zdania do powtarzania na głos (Shadowing)</span><button type="button" onclick="editorDraft.exercises.shadowing_items.push({id:'sh_'+Date.now(),text_l2:'',text_pl:'',stress_guide:'',rates:[0.75,0.9,1.0],pause_ms:4000}); renderEditorSection();" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+ Dodaj zdanie shadowing</button></div>
+          ${list.map((it, i) => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-col gap-2 text-xs">
+              <div class="flex gap-2">
+                <input type="text" value="${escapeHtml(it.text_l2 || '')}" onchange="editorDraft.exercises.shadowing_items[${i}].text_l2=this.value" placeholder="Zdanie w języku obcym (L2)" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold" />
+                <button type="button" onclick="editorDraft.exercises.shadowing_items.splice(${i},1); renderEditorSection();" class="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-bold">Usuń</button>
+              </div>
+              <input type="text" value="${escapeHtml(it.stress_guide || '')}" onchange="editorDraft.exercises.shadowing_items[${i}].stress_guide=this.value" placeholder="Akcent zdaniowy (np. Although RUNning...)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+              <input type="text" value="${escapeHtml(it.text_pl || '')}" onchange="editorDraft.exercises.shadowing_items[${i}].text_pl=this.value" placeholder="Tłumaczenie PL" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+            </div>`).join("") || '<div class="text-xs text-slate-500">Brak zdań shadowing — kliknij „+ Dodaj zdanie shadowing”.</div>'}`;
+      } else if (editorSection === "translate") {
+        const list = editorDraft.exercises.translate_pool;
+        body.innerHTML = `
+          <div class="flex justify-between items-center"><span class="text-xs text-slate-500">Zdania do tłumaczenia i odsłuchu</span><button type="button" onclick="editorDraft.exercises.translate_pool.push({id:'tr_'+Date.now(),text_l2:'',ref_pl:'',alt_pl_notes:'',key_phrases:[]}); renderEditorSection();" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+ Dodaj zdanie</button></div>
+          ${list.map((it, i) => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex flex-col gap-2 text-xs">
+              <div class="flex gap-2">
+                <input type="text" value="${escapeHtml(it.text_l2 || '')}" onchange="editorDraft.exercises.translate_pool[${i}].text_l2=this.value" placeholder="Zdanie L2" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold" />
+                <button type="button" onclick="editorDraft.exercises.translate_pool.splice(${i},1); renderEditorSection();" class="px-2.5 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-bold">Usuń</button>
+              </div>
+              <input type="text" value="${escapeHtml(it.ref_pl || '')}" onchange="editorDraft.exercises.translate_pool[${i}].ref_pl=this.value" placeholder="Wzorcowe tłumaczenie PL" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+              <input type="text" value="${escapeHtml(it.alt_pl_notes || '')}" onchange="editorDraft.exercises.translate_pool[${i}].alt_pl_notes=this.value" placeholder="Uwaga / niuans (opcjonalnie)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+            </div>`).join("") || '<div class="text-xs text-slate-500">Brak zdań — kliknij „+ Dodaj zdanie”.</div>'}`;
+      } else if (editorSection === "audio") {
+        body.innerHTML = `
+          <div class="text-xs text-slate-500">Audio Playlista odtwarza hasła i przykładowe zdania z węzłów chmury. Możesz je tu szybko edytować:</div>
+          ${editorDraft.nodes.map((n, i) => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <input type="text" value="${escapeHtml(n.label_l2 || '')}" onchange="editorDraft.nodes[${i}].label_l2=this.value" placeholder="Hasło L2" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold" />
+              <input type="text" value="${escapeHtml(n.sentence_l2 || '')}" onchange="editorDraft.nodes[${i}].sentence_l2=this.value" placeholder="Zdanie do odsłuchu L2" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white sm:col-span-2" />
+            </div>`).join("")}`;
+      } else if (editorSection === "synonyms") {
+        if (!editorDraft.exercises.synonyms_module) editorDraft.exercises.synonyms_module = { shared_frame: "", contrasts: [] };
+        const mod = editorDraft.exercises.synonyms_module;
+        mod.contrasts = Array.isArray(mod.contrasts) ? mod.contrasts : [];
+        body.innerHTML = `
+          <label class="flex flex-col gap-1 text-xs font-bold text-slate-700">Wspólna rama zdaniowa (shared_frame)
+            <input type="text" value="${escapeHtml(mod.shared_frame || '')}" onchange="editorDraft.exercises.synonyms_module.shared_frame=this.value" placeholder="It was a(n) ___ assignment." class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" />
+          </label>
+          <div class="flex justify-end"><button type="button" onclick="editorDraft.exercises.synonyms_module.contrasts.push({word:'',article:'a',delta_meaning:'',def_l2:'',register_shift:'neutral',fit_score:5}); renderEditorSection();" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+ Dodaj synonim</button></div>
+          ${mod.contrasts.map((c, i) => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+              <input type="text" value="${escapeHtml(c.word || '')}" onchange="editorDraft.exercises.synonyms_module.contrasts[${i}].word=this.value" placeholder="Synonim (L2)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold" />
+              <input type="text" value="${escapeHtml(c.register_shift || '')}" onchange="editorDraft.exercises.synonyms_module.contrasts[${i}].register_shift=this.value" placeholder="Rejestr (np. formal)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+              <input type="text" value="${escapeHtml(c.article || 'a')}" onchange="editorDraft.exercises.synonyms_module.contrasts[${i}].article=this.value" placeholder="a / an" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+              <button type="button" onclick="editorDraft.exercises.synonyms_module.contrasts.splice(${i},1); renderEditorSection();" class="px-2 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-bold">Usuń</button>
+              <input type="text" value="${escapeHtml(c.delta_meaning || '')}" onchange="editorDraft.exercises.synonyms_module.contrasts[${i}].delta_meaning=this.value" placeholder="Różnica znaczenia (PL)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white sm:col-span-2" />
+              <input type="text" value="${escapeHtml(c.def_l2 || '')}" onchange="editorDraft.exercises.synonyms_module.contrasts[${i}].def_l2=this.value" placeholder="Definicja po angielsku (EN) do odsłuchu" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white sm:col-span-2" />
+            </div>`).join("") || '<div class="text-xs text-slate-500">Brak synonimów — kliknij „+ Dodaj synonim”.</div>'}`;
+      } else if (editorSection === "antonyms") {
+        const list = editorDraft.exercises.antonyms_module;
+        body.innerHTML = `
+          <div class="flex justify-end"><button type="button" onclick="editorDraft.exercises.antonyms_module.push({id:'an_'+Date.now(),pair_l2:'',pair_pl:'',direction_sentence_orig:'',direction_sentence_opposite:'',nuance_note:'',quiz_prompt:''}); renderEditorSection();" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+ Dodaj antonim</button></div>
+          ${list.map((a, i) => `
+            <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <input type="text" value="${escapeHtml(a.pair_l2 || '')}" onchange="editorDraft.exercises.antonyms_module[${i}].pair_l2=this.value" placeholder="Antonim (L2)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold" />
+              <input type="text" value="${escapeHtml(a.pair_pl || '')}" onchange="editorDraft.exercises.antonyms_module[${i}].pair_pl=this.value" placeholder="Znaczenie PL" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />
+              <button type="button" onclick="editorDraft.exercises.antonyms_module.splice(${i},1); renderEditorSection();" class="px-2 py-1.5 rounded-lg bg-rose-100 text-rose-700 font-bold">Usuń</button>
+              <input type="text" value="${escapeHtml(a.direction_sentence_orig || '')}" onchange="editorDraft.exercises.antonyms_module[${i}].direction_sentence_orig=this.value" placeholder="Zdanie z hasłem bazowym" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white sm:col-span-3" />
+              <input type="text" value="${escapeHtml(a.direction_sentence_opposite || '')}" onchange="editorDraft.exercises.antonyms_module[${i}].direction_sentence_opposite=this.value" placeholder="Zdanie z antonimem" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white sm:col-span-3" />
+            </div>`).join("") || '<div class="text-xs text-slate-500">Brak antonimów — kliknij „+ Dodaj antonim”.</div>'}`;
       } else { body.innerHTML = `<textarea id="editorRawJson" rows="16" class="w-full p-3 rounded-xl border border-slate-300 font-mono text-[11px] bg-slate-50">${escapeHtml(JSON.stringify(editorDraft, null, 2))}</textarea>`; }
     }
     function saveEditorDraft() {
