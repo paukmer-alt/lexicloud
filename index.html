@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LexiCloud — Chmura Skojarzeń & Synchronizacja</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    html, body { font-family: 'Inter', sans-serif; }
+    .svg-node { cursor: pointer; transition: transform 0.12s ease, filter 0.12s ease; }
+    .svg-node:hover { filter: drop-shadow(0 4px 10px rgba(30, 58, 95, 0.22)); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-xs">
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-[#1E3A5F] text-white flex items-center justify-center font-extrabold text-sm shadow-xs shrink-0">LC</div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-sm font-extrabold text-[#1E3A5F] tracking-tight">LexiCloud</h1>
+            <span id="headerCefrBadge" class="px-1.5 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600">C1</span>
+          </div>
+          <nav id="breadcrumbsBar" class="flex items-center gap-1 text-[11px] text-slate-500 truncate max-w-[210px] sm:max-w-[300px]"></nav>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <div id="langFilterBar" class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-xl border border-slate-200"></div>
+        <select id="cloudSelect" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-800 max-w-[170px] sm:max-w-[210px] focus:outline-none focus:ring-2 focus:ring-indigo-300"></select>
+      </div>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" id="btnOpenCloudSync" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-sky-200 bg-sky-50 text-sky-900 hover:bg-sky-100 transition flex items-center gap-1"><span id="cloudSyncDot" class="w-2 h-2 rounded-full bg-slate-400 inline-block"></span><span>☁ Chmura</span></button>
+        <button type="button" id="btnOpenLibrary" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition flex items-center gap-1"><span>📚</span><span class="hidden sm:inline">Biblioteka</span></button>
+        <button type="button" id="btnOpenQueue" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100 transition flex items-center gap-1"><span>☰</span><span class="hidden sm:inline">Kolejka</span><span id="queueNavBadge" class="px-1.5 py-0.2 rounded-full bg-teal-200/80 text-teal-950 text-[10px] font-extrabold">0</span></button>
+        <button type="button" id="btnOpenTests" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 transition">Testy &amp; Zapis</button>
+        <button type="button" id="btnOpenEditor" class="px-2.5 py-1.5 rounded-xl text-xs font-bold border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 transition">✎ Edytor</button>
+        <button type="button" id="btnOpenExport" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#1E3A5F] text-white hover:bg-slate-800 transition">Eksport ;</button>
+      </div>
+    </div>
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 border-t border-slate-100 bg-slate-50/70">
+      <div id="mainTabsBar" class="flex items-center gap-1 overflow-x-auto no-scrollbar py-1.5"></div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-3 sm:px-4 py-4 flex-1 flex flex-col gap-4">
+    <section id="tabPanelCloud" class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-2xl px-3 py-2 shadow-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" id="btnTogglePl" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200 transition">Zakryj PL</button>
+          <button type="button" id="btnToggleZakryj" class="px-3 py-1.5 rounded-xl text-xs font-bold border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 transition">Zakryj EN [?]</button>
+          <button type="button" id="btnResetZakryj" class="hidden px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">Zakryj wszystko ponownie</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span> W kolejce SRS</span>
+          <span class="inline-flex items-center gap-1"><span class="text-indigo-700 font-bold">↗</span> Skok do chmury</span>
+        </div>
+      </div>
+      <div id="zakryjBanner" class="hidden px-3.5 py-2.5 rounded-2xl border border-indigo-200 bg-indigo-50 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
+        <span><strong>Tryb Zakryj [?] (active recall):</strong> Polskie etykiety służą jako podpowiedź do ukrytych haseł [?] — kliknij węzeł, aby odsłonić i ocenić pamięć.</span>
+      </div>
+      <div id="nodeCard" class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-xs"></div>
+      <div class="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+        <div class="overflow-x-auto">
+          <svg id="cloudSvg" viewBox="0 0 1100 540" class="w-full min-w-[780px] h-auto block bg-slate-50/40"></svg>
+        </div>
+      </div>
+    </section>
+
+    <section id="tabPanelCloze" class="hidden flex flex-col gap-3">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="text-sm font-extrabold text-[#1E3A5F]">Luki (Active Cloze)</h2><p class="text-xs text-slate-500">Uzupełnij brakujący zwrot w kontekście.</p></div>
+          <div id="clozeRoundBtns" class="flex items-center gap-1.5"></div>
+        </div>
+        <div id="clozeList" class="flex flex-col gap-2.5"></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <span id="clozeScoreLabel" class="text-xs font-bold text-slate-600">Wynik: —</span>
+          <button type="button" id="btnCheckCloze" class="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-bold hover:bg-slate-800 transition">Sprawdź luki</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tabPanelShadowing" class="hidden flex flex-col gap-3">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3">
+        <div><h2 class="text-sm font-extrabold text-[#1E3A5F]">Shadowing</h2><p class="text-xs text-slate-500">Odsłuchuj zdania w tempie 0.75 / 0.9 / 1.0 i powtarzaj na głos z akcentem zdaniowym.</p></div>
+        <div id="shadowingList" class="flex flex-col gap-3"></div>
+      </div>
+    </section>
+
+    <section id="tabPanelTranslate" class="hidden flex flex-col gap-3">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3">
+        <div><h2 class="text-sm font-extrabold text-[#1E3A5F]">Przetłumacz &amp; Słuch</h2><p class="text-xs text-slate-500">Unikalne zdania spoza chmury i shadowingu — odsłoń wzorcowe tłumaczenie dopiero po próbie.</p></div>
+        <div id="translateList" class="flex flex-col gap-3"></div>
+      </div>
+    </section>
+
+    <section id="tabPanelAudio" class="hidden flex flex-col gap-3">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="text-sm font-extrabold text-[#1E3A5F]">Audio Playlista</h2><p class="text-xs text-slate-500">Odtwarzaj wszystkie hasła i zdania sekwencyjnie (Web Speech API).</p></div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btnAudioPlayAll" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition">▶ Odtwórz wszystko</button>
+            <button type="button" id="btnAudioStop" class="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300 transition">■ Stop</button>
+          </div>
+        </div>
+        <div id="audioPlaylist" class="flex flex-col gap-2"></div>
+      </div>
+    </section>
+
+    <section id="tabPanelSynonyms" class="hidden flex flex-col gap-3"><div id="synonymsContent" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3"></div></section>
+    <section id="tabPanelAntonyms" class="hidden flex flex-col gap-3"><div id="antonymsContent" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3"></div></section>
+
+    <section id="tabPanelMixed" class="hidden flex flex-col gap-3">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="text-sm font-extrabold text-[#1E3A5F]">Test mieszany</h2><p class="text-xs text-slate-500">Sprawdzenie pułapek, kolokacji, transformacji i tłumaczenia.</p></div>
+          <span id="mixedScoreLabel" class="text-xs font-bold text-slate-600">Wynik: —</span>
+        </div>
+        <div id="mixedList" class="flex flex-col gap-3"></div>
+        <div class="flex justify-end pt-2 border-t border-slate-100"><button type="button" id="btnCheckMixed" class="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-bold hover:bg-slate-800 transition">Sprawdź test</button></div>
+      </div>
+    </section>
+
+    <section id="tabPanelSpeaking" class="hidden flex flex-col gap-3"><div id="speakingContent" class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3"></div></section>
+
+    <section id="tabPanelSrs" class="hidden flex flex-col gap-3">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="text-sm font-extrabold text-[#1E3A5F]">★ Ocena &amp; SRS (SM-2)</h2><p class="text-xs text-slate-500">Zapisz ocenę sesji dla aktualnej chmury i przejdź do następnej w kolejce.</p></div>
+          <button type="button" id="btnBackFromSrs" class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-200 transition">← Wróć</button>
+        </div>
+        <div id="srsPanelContent" class="flex flex-col gap-3"></div>
+      </div>
+    </section>
+
+    <section id="tabPanelEditor" class="hidden flex flex-col gap-3">
+      <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-xs flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+          <div><h2 class="text-sm font-extrabold text-[#1E3A5F]">✎ Edytor chmury — formularze</h2><p id="editorSubtitle" class="text-xs text-slate-500">Edytuj wszystkie elementy bez sięgania po surowy JSON.</p></div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" id="btnEditorDownload" class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-200">↓ JSON</button>
+            <button type="button" id="btnEditorResetBuiltIn" class="hidden px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800 hover:bg-rose-100">↺ Przywróć oryginał</button>
+            <button type="button" id="btnEditorSave" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">💾 Zapisz zmiany</button>
+          </div>
+        </div>
+        <div id="editorSectionTabs" class="flex flex-wrap gap-1"></div>
+        <div id="editorValidationBar" class="hidden px-3 py-2 rounded-xl text-xs font-semibold"></div>
+        <div id="editorSectionBody" class="flex flex-col gap-3"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white mt-6">
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+      <div class="flex flex-wrap items-center gap-3">
+        <span id="footerCloudCount">—</span>
+        <span>Na dziś: <strong id="footerDueCount" class="text-[#1E3A5F]">0</strong></span>
+        <span id="footerSynthScore">Syntetyczna: <strong>—</strong></span>
+      </div>
+      <div id="footerSyncStatus">LexiCloud v1.0 • localStorage • offline-first</div>
+    </div>
+  </footer>
+
+  <div id="toastBox" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-lg"></div>
+
+  <div id="cloudSyncModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-xl w-full overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-sky-50">
+        <div><h3 class="text-sm font-extrabold text-sky-950">☁ Synchronizacja z Dyskiem Google</h3><p class="text-[11px] text-sky-800">Automatyczny zapis w paczkach do pliku <span class="font-mono">lexicloud_state.json</span>.</p></div>
+        <button type="button" data-close-modal="cloudSyncModal" class="px-2.5 py-1 rounded-lg bg-white border border-sky-200 text-xs font-bold text-sky-900 hover:bg-sky-100">Zamknij</button>
+      </div>
+      <div class="p-4 flex flex-col gap-3 text-xs">
+        <label class="flex flex-col gap-1 font-bold text-slate-700">
+          URL Twojej aplikacji webowej Google Apps Script (/exec):
+          <input type="url" id="cloudSyncUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="px-3 py-2 rounded-xl border border-slate-300 font-mono text-[11px] font-normal" />
+        </label>
+        <label class="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+          <input type="checkbox" id="cloudAutoSyncChk" class="rounded border-slate-300" />
+          Automatycznie zapisuj w chmurze po każdej ocenie, zmianie kolejki i edycji
+        </label>
+        <div id="cloudSyncStatusBox" class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700">Status: nie skonfigurowano URL synchronizacji.</div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btnCloudSaveUrl" class="px-3.5 py-2 rounded-xl bg-[#1E3A5F] text-white font-bold hover:bg-slate-800">💾 Zapisz ustawienia</button>
+          <button type="button" id="btnCloudPushNow" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700">↑ Wyślij do chmury</button>
+          <button type="button" id="btnCloudPullNow" class="px-3.5 py-2 rounded-xl bg-sky-600 text-white font-bold hover:bg-sky-700">↓ Pobierz z chmury</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="libraryModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-indigo-50">
+        <div><h3 class="text-sm font-extrabold text-indigo-950">📚 Biblioteka chmur</h3><p class="text-[11px] text-indigo-800">Przeglądaj po językach lub wgraj nowy rekord JSON v1.0.</p></div>
+        <button type="button" data-close-modal="libraryModal" class="px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-xs font-bold text-indigo-900 hover:bg-indigo-100">Zamknij</button>
+      </div>
+      <div class="px-4 pt-3 flex gap-1.5 border-b border-slate-100">
+        <button type="button" id="btnLibTabBrowse" class="px-3 py-1.5 rounded-t-xl text-xs font-bold bg-indigo-600 text-white">Przeglądaj chmury</button>
+        <button type="button" id="btnLibTabUpload" class="px-3 py-1.5 rounded-t-xl text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">+ Wgraj nowy JSON</button>
+      </div>
+      <div id="libTabBrowse" class="p-4 overflow-y-auto flex-1 flex flex-col gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input type="text" id="libSearchInput" placeholder="Szukaj słowa, znaczenia, tagu..." class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs" />
+          <select id="libLangFilter" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white font-semibold"></select>
+          <select id="libCefrFilter" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs bg-white font-semibold">
+            <option value="ALL">Wszystkie poziomy CEFR</option>
+            <option value="A1">A1</option><option value="A2">A2</option>
+            <option value="B1">B1</option><option value="B2">B2</option>
+            <option value="C1">C1</option><option value="C2">C2</option>
+          </select>
+        </div>
+        <div id="libBrowseList" class="flex flex-col gap-2.5"></div>
+      </div>
+      <div id="libTabUpload" class="hidden p-4 overflow-y-auto flex-1 flex-col gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700 cursor-pointer hover:bg-slate-200">
+            📁 Wybierz plik .json
+            <input type="file" id="cloudFileInput" accept=".json,application/json" class="hidden" />
+          </label>
+          <span class="text-xs text-slate-500">albo wklej JSON bezpośrednio poniżej:</span>
+        </div>
+        <textarea id="cloudJsonInput" rows="10" placeholder='{ "schema_version": "1.0", "cloud_id": "cs_a2_zvladnout", ... }' class="w-full p-3 rounded-xl border border-slate-300 font-mono text-[11px] bg-slate-50"></textarea>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btnValidateCloudJson" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">🔍 Sprawdź JSON</button>
+          <button type="button" id="btnSaveCloudJson" disabled class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-40">✓ Dodaj do biblioteki i otwórz</button>
+        </div>
+        <div id="cloudValidationPreview" class="hidden p-3 rounded-xl border text-xs space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="queueModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-teal-50">
+        <div><h3 class="text-sm font-extrabold text-teal-950">☰ Kolejka słów i kolejność powtórek</h3><p id="queueModalSubtitle" class="text-[11px] text-teal-800">Niezależna kolejność dla każdego języka.</p></div>
+        <button type="button" data-close-modal="queueModal" class="px-2.5 py-1 rounded-lg bg-white border border-teal-200 text-xs font-bold text-teal-900 hover:bg-teal-100">Zamknij</button>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1 flex flex-col gap-3">
+        <div id="queueLangBar" class="flex flex-wrap items-center gap-1.5"></div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Tryb kolejności powtórek</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5">
+            <button type="button" data-queue-mode="SM2_CUSTOM" class="queue-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition text-left"><div>📅 SM-2 + Twoja</div><div class="text-[9px] font-normal opacity-80">Na dziś wg SM-2, potem #1, #2...</div></button>
+            <button type="button" data-queue-mode="CUSTOM" class="queue-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition text-left"><div>↕ Ściśle moja (↑/↓)</div><div class="text-[9px] font-normal opacity-80">Dokładnie według numeracji</div></button>
+            <button type="button" data-queue-mode="LEECH_EF" class="queue-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition text-left"><div>⚠️ Leech / najniższy EF</div><div class="text-[9px] font-normal opacity-80">Najtrudniejsze na początku</div></button>
+            <button type="button" data-queue-mode="RANDOM" class="queue-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition text-left"><div>🔀 Losowo</div><div class="text-[9px] font-normal opacity-80">Przetasowana pula języka</div></button>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span id="queueStatsLabel" class="text-[11px] text-slate-600 font-semibold">—</span>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btnReshuffleQueue" class="hidden px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-700 hover:bg-slate-100">🔀 Przetasuj</button>
+              <button type="button" id="btnStartQueueFirst" class="px-3 py-1 rounded-lg bg-teal-600 text-white text-[11px] font-bold hover:bg-teal-700">▶ Ucz się od #1</button>
+            </div>
+          </div>
+        </div>
+        <div id="queueItemsList" class="flex flex-col gap-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="exportModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div><h3 class="text-sm font-extrabold text-[#1E3A5F]">Eksport 6-kolumnowy (<span class="font-mono">;</span>) do Google Sheets Fiszki</h3><p class="text-[11px] text-slate-500">Format: <span class="font-mono">pl;l2;tag;sentence_l2;sentence_pl;note_120</span></p></div>
+        <button type="button" data-close-modal="exportModal" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">Zamknij</button>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1 flex flex-col gap-3">
+        <div id="exportRowsList" class="flex flex-col gap-1.5"></div>
+        <textarea id="exportTextarea" rows="7" readonly class="w-full p-3 rounded-xl border border-slate-300 font-mono text-[11px] bg-slate-50"></textarea>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span id="exportCountLabel" class="text-xs font-bold text-slate-600">—</span>
+          <button type="button" id="btnCopyExport" class="px-4 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs font-bold hover:bg-slate-800">Kopiuj do schowka</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="testsModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div><h3 class="text-sm font-extrabold text-[#1E3A5F]">Testy &amp; Zapis — kontrola jakości (16 testów)</h3><p class="text-[11px] text-slate-500">Testy logiki, biblioteki języków, kolejki, edytora oraz kopia <span class="font-mono">user_state.json</span>.</p></div>
+        <button type="button" data-close-modal="testsModal" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-100">Zamknij</button>
+      </div>
+      <div class="p-4 overflow-y-auto flex-1 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="btnRunTests" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">▶ Uruchom 16 testów logiki</button>
+          <button type="button" id="btnBackupExport" class="px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-300 text-xs font-bold text-slate-800 hover:bg-slate-200">↓ Pobierz user_state.json</button>
+          <label class="px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-300 text-xs font-bold text-slate-800 cursor-pointer hover:bg-slate-200">↑ Wgraj user_state.json<input type="file" id="backupFileInput" accept=".json,application/json" class="hidden" /></label>
+        </div>
+        <div id="testsSummary" class="text-xs font-bold text-slate-600">Kliknij „Uruchom 16 testów logiki”, aby zweryfikować integralność aplikacji.</div>
+        <div id="testsOutput" class="flex flex-col gap-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY_V2 = "lexicloud_user_state_v2";
+    const LEGACY_STORAGE_KEY_V1 = "lexicloud_user_state_v1";
+    const SYNC_CFG_KEY = "lexicloud_sync_cfg_v1";
+
+    const BUILTIN_CLOUDS = [
+      {
+        schema_version: "1.0", cloud_id: "en_c1_arduous", source_tag: "Skipper Unit 2 / C1: arduous",
+        lang_code: "en-GB", lang_short: "EN", base_lang_short: "PL", cefr: "C1", entry_type: "lexical", immersion_mode: "L2_FIRST",
+        core: {
+          term_l2: "arduous", term_l1: "żmudny, mozolny, wyczerpujący [formal, tylko o zadaniu]",
+          def_l2: "Involving a lot of effort and energy, especially over a long period of time.",
+          pos: "adjective", register_value: 0.72, register_label: "formal / C1", connotation: "negative",
+          core_note_120: "Akcent: AR-dju-əs (/ˈɑː.dju.əs/). Tylko o zadaniach i procesach, nigdy o ludziach.",
+          extra_meta: { ipa_uk: "/ˈɑː.dju.əs/", stress: "AR-dju-əs", prep: "for sb" },
+          anchor_tips: ["Wyłącznie o zadaniach, podróżach i procesach — nigdy o ludziach.", "Podkreśla długotrwały trud i wytrwałość.", "Stopniowanie opisowe: more / most arduous."]
+        },
+        nodes: [
+          { node_id: "n_core", relation: "core", label_l2: "arduous", label_pl_short: "żmudne zadanie", label_l1: "żmudny, wyczerpujący [formal]", context_note: "Akcent: AR-dju-əs. Tylko o zadaniach.", sentence_l2: "Negotiating the final trade agreement proved long and arduous.", sentence_pl: "Negocjowanie ostatecznej umowy handlowej okazało się długie i żmudne.", srs_default: true, target_cloud_id: null, export_l2: "arduous", export_pl: "żmudny [formal, o zadaniu]", export_note: "Akcent: AR-dju-əs. Tylko o zadaniach." },
+          { node_id: "col_1", relation: "collocation", label_l2: "arduous task", label_pl_short: "żmudne zadanie", label_l1: "żmudne zadanie [formal]", context_note: "Klasyczna kolokacja C1 dla długotrwałego trudu.", sentence_l2: "Translating the archival ledger was an arduous task for the team.", sentence_pl: "Przetłumaczenie księgi archiwalnej było dla zespołu żmudnym zadaniem.", srs_default: true, target_cloud_id: null, export_l2: "arduous task", export_pl: "żmudne zadanie [formal]", export_note: "Klasyczna kolokacja C1 dla długotrwałego trudu." },
+          { node_id: "col_2", relation: "collocation", label_l2: "arduous journey", label_pl_short: "mozolna podróż", label_l1: "wyczerpująca, mozolna podróż", context_note: "Często w kontekście podróży i wypraw.", sentence_l2: "After an arduous journey across the pass, they reached the shelter.", sentence_pl: "Po mozolnej podróży przez przełęcz dotarli do schroniska.", srs_default: true, target_cloud_id: null, export_l2: "arduous journey", export_pl: "mozolna podróż [formal]", export_note: "Często w kontekście podróży i wypraw." },
+          { node_id: "col_3", relation: "collocation", label_l2: "arduous process", label_pl_short: "długi, żmudny proces", label_l1: "żmudny, powolny proces", context_note: "W administracji i badaniach naukowych.", sentence_l2: "Rebuilding public trust after a scandal is an arduous process.", sentence_pl: "Odbudowa zaufania publicznego po skandalu to żmudny proces.", srs_default: true, target_cloud_id: null, export_l2: "arduous process", export_pl: "żmudny proces [formal]", export_note: "W administracji i badaniach naukowych." },
+          { node_id: "syn_1", relation: "synonym", label_l2: "demanding", label_pl_short: "wymagający skupienia", label_l1: "wymagający [neutral]", context_note: "Neutralniejsze — pasuje też do ludzi.", sentence_l2: "Air traffic control is a highly demanding profession.", sentence_pl: "Kontrola ruchu lotniczego to bardzo wymagający zawód.", srs_default: false, target_cloud_id: "en_c1_demanding", export_l2: "demanding", export_pl: "wymagający [neutral]", export_note: "Neutralniejsze — pasuje też do ludzi." },
+          { node_id: "syn_2", relation: "synonym", label_l2: "gruelling", label_pl_short: "wyniszczający, skrajny", label_l1: "morderczy, skrajnie wyczerpujący", context_note: "Mocniejsze niż arduous (BrE -ll-).", sentence_l2: "They endured a gruelling ascent in heavy snow.", sentence_pl: "Przetrwali morderczą wspinaczkę w ciężkim śniegu.", srs_default: false, target_cloud_id: "en_c1_gruelling", export_l2: "gruelling", export_pl: "morderczy [BrE, skrajny]", export_note: "Mocniejsze niż arduous (BrE -ll-)." },
+          { node_id: "syn_3", relation: "synonym", label_l2: "strenuous", label_pl_short: "forsowny, energiczny", label_l1: "forsowny [wysiłek fizyczny]", context_note: "Duży nakład siły fizycznej lub sprzeciwu.", sentence_l2: "Avoid strenuous exercise while your knee heals.", sentence_pl: "Unikaj forsownych ćwiczeń, gdy kolano się goi.", srs_default: false, target_cloud_id: "en_c1_strenuous", export_l2: "strenuous", export_pl: "forsowny [wysiłek]", export_note: "Duży nakład siły fizycznej lub sprzeciwu." },
+          { node_id: "syn_4", relation: "synonym", label_l2: "tedious", label_pl_short: "nużący, monotonny", label_l1: "nużący, monotonny [o zadaniu]", context_note: "Podkreśla nudę i dłużyznę, nie wysiłek fizyczny.", sentence_l2: "Filing paper receipts all day feels tedious.", sentence_pl: "Segregowanie papierowych rachunków przez cały dzień jest nużące.", srs_default: false, target_cloud_id: "en_c1_tedious", export_l2: "tedious", export_pl: "nużący, monotonny", export_note: "Podkreśla nudę i dłużyznę, nie wysiłek fizyczny." },
+          { node_id: "ant_1", relation: "antonym", label_l2: "effortless", label_pl_short: "bez wysiłku", label_l1: "bezwysiłkowy [antonim]", context_note: "Wyraźny kontrast lekkości i płynności.", sentence_l2: "Her victory looked effortless from the stands.", sentence_pl: "Jej zwycięstwo wyglądało z trybun na bezwysiłkowe.", srs_default: false, target_cloud_id: null, export_l2: "effortless", export_pl: "bezwysiłkowy [antonim]", export_note: "Wyraźny kontrast lekkości i płynności." },
+          { node_id: "gram_1", relation: "grammar_family", label_l2: "arduously", label_pl_short: "mozolnie (przysłówek)", label_l1: "mozolnie [adv]", context_note: "Rzadszy przysłówek formalny.", sentence_l2: "They climbed arduously along the icy ridge.", sentence_pl: "Wspinali się mozolnie wzdłuż oblodzonej grani.", srs_default: false, target_cloud_id: null, export_l2: "arduously", export_pl: "mozolnie [adv]", export_note: "Rzadszy przysłówek formalny." }
+        ],
+        error_traps: [
+          { trap_id: "err_1", label_pl_short: "nie o ludziach", wrong: "Our boss is very arduous.", correct: "Our boss is very demanding.", why_short: "Arduous opisuje zadania i procesy, nigdy ludzi." },
+          { trap_id: "err_2", label_pl_short: "nie zamiast tedious", wrong: "Waiting in silence was arduous.", correct: "Waiting in silence was tedious.", why_short: "Bierna nuda to tedious, a arduous wymaga realnego wysiłku." }
+        ],
+        exercises: {
+          cloze_items: [
+            { id: "cl_01", round: 1, node_id: "n_core", prompt_pl: "żmudny, wyczerpujący", sentence_with_blank: "Restoring the old manuscript was slow and ___.", answer: "arduous", accepted_variants: [], hint: "a...s" },
+            { id: "cl_02", round: 1, node_id: "col_1", prompt_pl: "żmudne zadanie", sentence_with_blank: "Checking every invoice proved an ___.", answer: "arduous task", accepted_variants: [], hint: "a... t..." },
+            { id: "cl_03", round: 1, node_id: "col_2", prompt_pl: "mozolna podróż", sentence_with_blank: "They rested after an ___ over the mountains.", answer: "arduous journey", accepted_variants: [], hint: "a... j..." },
+            { id: "cl_04", round: 2, node_id: "col_3", prompt_pl: "żmudny proces", sentence_with_blank: "Obtaining the licence is an ___.", answer: "arduous process", accepted_variants: [], hint: "a... p..." }
+          ],
+          shadowing_items: [
+            { id: "sh_01", text_l2: "Although the recovery proved long and arduous, the team eventually restored every damaged archive record.", text_pl: "Choć odzyskiwanie okazało się długie i żmudne, zespół ostatecznie przywrócił każdy uszkodzony rekord archiwum.", stress_guide: "Although the reCOvery proved LONG and AR-dju-əs, the team eVENtually reSTORED every DAmaged ARchive REcord.", rates: [0.75, 0.9, 1.0], pause_ms: 4500 }
+          ],
+          translate_pool: [
+            { id: "tr_01", text_l2: "Clearing the flooded basement was an arduous job lasting two full days.", ref_pl: "Sprzątanie zalanej piwnicy było żmudnym zajęciem trwającym dwa pełne dni.", alt_pl_notes: "Podkreślenie długotrwałego trudu.", key_phrases: ["arduous"] },
+            { id: "tr_02", text_l2: "Unlike the effortless rehearsal, opening night demanded intense focus.", ref_pl: "W przeciwieństwie do bezwysiłkowej próby, premiera wymagała intensywnego skupienia.", alt_pl_notes: "Kontrast: effortless vs intense.", key_phrases: ["effortless"] }
+          ],
+          synonyms_module: { shared_frame: "Completing the merger turned out to be a(n) ___ undertaking.", contrasts: [ { word: "arduous", article: "an", delta_meaning: "Mozolny, długotrwały wysiłek.", register_shift: "formal", fit_score: 5 }, { word: "demanding", article: "a", delta_meaning: "Wymagający uwagi i czasu (neutral).", register_shift: "neutral", fit_score: 5 }, { word: "gruelling", article: "a", delta_meaning: "Skrajnie wyczerpujący, morderczy.", register_shift: "intense", fit_score: 4 } ] },
+          antonyms_module: [ { id: "an_01", pair_l2: "effortless", pair_pl: "bezwysiłkowy", direction_sentence_orig: "The climb felt arduous.", direction_sentence_opposite: "The glide downhill felt effortless.", nuance_note: "Lekkość i brak oporu.", quiz_prompt: "With practice, the routine becomes ___." } ],
+          mixed_test: [ { id: "mt_01", type: "polglish_fix", label: "Popraw błąd Polglish", prompt: "Our manager is very arduous.", answer: "demanding", accepted_answers: ["demanding", "strict"], explanation: "Arduous nie opisuje ludzi." }, { id: "mt_02", type: "collocation_cloze", label: "Uzupełnij kolokację", prompt: "Filing old treaties was an ___ ___.", answer: "arduous task", accepted_answers: ["arduous task"], explanation: "Klasyczna kolokacja C1." } ],
+          speaking_prompt: { duration_sec: 60, task_pl: "Opowiedz przez 60 s o zadaniu lub podróży, która okazała się żmudna (arduous). Użyj 3 zwrotów z chmury.", required_node_ids: ["col_1", "col_2", "syn_1"], self_check_criteria: ["Użyłem(-am) co najmniej 2–3 zwrotów.", "Wymówiłem(-am) AR-dju-əs.", "Nie użyłem(-am) arduous wobec ludzi."] }
+        }
+      },
+      {
+        schema_version: "1.0", cloud_id: "en_c1_demanding", source_tag: "C1: demanding",
+        lang_code: "en-GB", lang_short: "EN", base_lang_short: "PL", cefr: "C1", entry_type: "lexical", immersion_mode: "L2_FIRST",
+        core: {
+          term_l2: "demanding", term_l1: "wymagający [o pracy, roli lub osobie, neutral]",
+          def_l2: "Needing a great deal of time, skill, attention, or energy; expecting a very high standard.",
+          pos: "adjective", register_value: 0.58, register_label: "neutral / professional", connotation: "neutral",
+          core_note_120: "Akcent: di-MAHN-ding (BrE /ɑː/, AmE /æ/). Opisuje i zadania, i ludzi.",
+          extra_meta: { ipa_uk: "/dɪˈmɑːn.dɪŋ/", stress: "di-MAHN-ding", word_family: "demand, demanding, undemanding, demandingly" },
+          anchor_tips: ["Opisuje i role (demanding job), i ludzi (demanding boss).", "Z osobą łączymy przyimek OF (demanding of sb)."]
+        },
+        nodes: [
+          { node_id: "n_core", relation: "core", label_l2: "demanding", label_pl_short: "wymagający", label_l1: "wymagający [neutral]", context_note: "Akcent: di-MAHN-ding.", sentence_l2: "Managing an emergency ward is extraordinarily demanding.", sentence_pl: "Kierowanie oddziałem ratunkowym jest niezwykle wymagające.", srs_default: true, target_cloud_id: null, export_l2: "demanding", export_pl: "wymagający [neutral]", export_note: "Akcent: di-MAHN-ding." },
+          { node_id: "col_1", relation: "collocation", label_l2: "demanding job", label_pl_short: "wymagająca praca", label_l1: "wymagająca praca", context_note: "Neutralna kolokacja zawodowa.", sentence_l2: "Being a surgeon is a uniquely demanding job.", sentence_pl: "Praca chirurga jest wyjątkowo wymagająca.", srs_default: true, target_cloud_id: null, export_l2: "demanding job", export_pl: "wymagająca praca", export_note: "Neutralna kolokacja zawodowa." },
+          { node_id: "col_2", relation: "collocation", label_l2: "demanding schedule", label_pl_short: "napięty harmonogram", label_l1: "wymagający harmonogram", context_note: "O napiętym planie dnia.", sentence_l2: "She balances research with a demanding schedule.", sentence_pl: "Łączy badania z napiętym harmonogramem.", srs_default: true, target_cloud_id: null, export_l2: "demanding schedule", export_pl: "napięty harmonogram", export_note: "O napiętym planie dnia." },
+          { node_id: "syn_1", relation: "synonym", label_l2: "arduous", label_pl_short: "żmudny, mozolny", label_l1: "żmudny [formal]", context_note: "Mocniejsze, tylko o zadaniach.", sentence_l2: "Auditing old ledgers proved arduous.", sentence_pl: "Audyt starych ksiąg okazał się żmudny.", srs_default: false, target_cloud_id: "en_c1_arduous", export_l2: "arduous", export_pl: "żmudny [formal]", export_note: "Mocniejsze, tylko o zadaniach." },
+          { node_id: "ant_1", relation: "antonym", label_l2: "undemanding", label_pl_short: "mało wymagający", label_l1: "mało wymagający", context_note: "Przeciwieństwo dla pracy lub roli.", sentence_l2: "He chose an undemanding advisory role.", sentence_pl: "Wybrał mało wymagającą rolę doradczą.", srs_default: false, target_cloud_id: null, export_l2: "undemanding", export_pl: "mało wymagający", export_note: "Przeciwieństwo dla pracy lub roli." },
+          { node_id: "gram_1", relation: "grammar_family", label_l2: "demanding of sb", label_pl_short: "wymagający wobec kogoś", label_l1: "wymagający wobec kogoś [OF]", context_note: "Przyimek OF, nigdy TO.", sentence_l2: "The coach is demanding of himself.", sentence_pl: "Trener jest wymagający wobec siebie.", srs_default: false, target_cloud_id: null, export_l2: "demanding of", export_pl: "wymagający wobec [OF]", export_note: "Przyimek OF, nigdy TO." }
+        ],
+        error_traps: [{ trap_id: "err_1", label_pl_short: "przyimek OF nie TO", wrong: "He is demanding to his team.", correct: "He is demanding of his team.", why_short: "Wobec kogoś stawiamy OF." }],
+        exercises: {
+          cloze_items: [{ id: "cl_01", round: 1, node_id: "n_core", prompt_pl: "wymagający", sentence_with_blank: "Raising twins is deeply ___.", answer: "demanding", accepted_variants: [], hint: "d...g" }, { id: "cl_02", round: 1, node_id: "gram_1", prompt_pl: "wymagający wobec", sentence_with_blank: "She is ___ her junior staff.", answer: "demanding of", accepted_variants: [], hint: "d... of" }],
+          shadowing_items: [{ id: "sh_01", text_l2: "Although running a hospital is demanding, she never compromises on safety.", text_pl: "Choć prowadzenie szpitala jest wymagające, nigdy nie idzie na kompromis w kwestii bezpieczeństwa.", stress_guide: "Although RUNning a HOSpital is di-MAHN-ding...", rates: [0.75, 0.9, 1.0], pause_ms: 4200 }],
+          translate_pool: [{ id: "tr_01", text_l2: "Even the most easy-going mentor dislikes sloppy work.", ref_pl: "Nawet najbardziej wyrozumiały mentor nie lubi niedbałej pracy.", alt_pl_notes: "Kontrast: easy-going vs demanding.", key_phrases: ["easy-going"] }],
+          synonyms_module: { shared_frame: "It was a(n) ___ assignment.", contrasts: [{ word: "demanding", article: "a", delta_meaning: "Neutralny, profesjonalny.", register_shift: "neutral", fit_score: 5 }] },
+          antonyms_module: [{ id: "an_01", pair_l2: "undemanding", pair_pl: "mało wymagający", direction_sentence_orig: "It is demanding.", direction_sentence_opposite: "It is undemanding.", nuance_note: "Dla zadań i ról.", quiz_prompt: "A calm, ___ job." }],
+          mixed_test: [{ id: "mt_01", type: "polglish_fix", label: "Popraw przyimek", prompt: "He is demanding to us.", answer: "of", accepted_answers: ["of", "demanding of"], explanation: "Mówimy demanding of sb." }],
+          speaking_prompt: { duration_sec: 60, task_pl: "Opisz wymagającą rolę lub klienta.", required_node_ids: ["col_1", "col_2", "gram_1"], self_check_criteria: ["Użyłem(-am) przyimka OF."] }
+        }
+      },
+      {
+        schema_version: "1.0", cloud_id: "en_c1_gruelling", source_tag: "Skipper Unit 2 / C1: gruelling",
+        lang_code: "en-GB", lang_short: "EN", base_lang_short: "PL", cefr: "C1", entry_type: "lexical", immersion_mode: "L2_FIRST",
+        core: {
+          term_l2: "gruelling", term_l1: "wyczerpujący, morderczy [BrE, skrajny wysiłek]",
+          def_l2: "Extremely tiring and demanding, requiring relentless effort.",
+          pos: "adjective", register_value: 0.68, register_label: "neutral / formal (C1)", connotation: "negative",
+          core_note_120: "Akcent: GROO-ə-ling. BrE: -ll-, AmE: grueling. Nie myl z gruesome (makabryczny).",
+          extra_meta: { ipa_uk: "/ˈɡruː.ə.lɪŋ/", stress: "GROO-ə-ling", spelling_var: "BrE gruelling / AmE grueling" },
+          anchor_tips: ["Mocniejsze niż arduous i demanding.", "Nie myl z gruesome (makabryczny)."]
+        },
+        nodes: [
+          { node_id: "n_core", relation: "core", label_l2: "gruelling", label_pl_short: "morderczy, skrajny", label_l1: "wyczerpujący, morderczy [BrE]", context_note: "Akcent: GROO-ə-ling.", sentence_l2: "Surviving the gruelling winter ascent drained everyone.", sentence_pl: "Przetrwanie morderczego podejścia wykończyło wszystkich.", srs_default: true, target_cloud_id: null, export_l2: "gruelling", export_pl: "morderczy [BrE]", export_note: "Akcent: GROO-ə-ling." },
+          { node_id: "col_1", relation: "collocation", label_l2: "gruelling schedule", label_pl_short: "morderczy grafik", label_l1: "morderczy grafik", context_note: "Mocniejsze niż demanding schedule.", sentence_l2: "The band kept a gruelling schedule of ten shows.", sentence_pl: "Zespół miał morderczy grafik dziesięciu koncertów.", srs_default: true, target_cloud_id: null, export_l2: "gruelling schedule", export_pl: "morderczy grafik", export_note: "Mocniejsze niż demanding schedule." },
+          { node_id: "syn_1", relation: "synonym", label_l2: "arduous", label_pl_short: "żmudny, mozolny", label_l1: "żmudny [formal]", context_note: "Łagodniejsze od gruelling.", sentence_l2: "The treaty was an arduous undertaking.", sentence_pl: "Traktat był żmudnym przedsięwzięciem.", srs_default: false, target_cloud_id: "en_c1_arduous", export_l2: "arduous", export_pl: "żmudny [formal]", export_note: "Łagodniejsze od gruelling." },
+          { node_id: "syn_2", relation: "synonym", label_l2: "strenuous", label_pl_short: "forsowny, energiczny", label_l1: "forsowny [fizycznie]", context_note: "Duży nakład siły fizycznej.", sentence_l2: "Skip strenuous lifting after injury.", sentence_pl: "Unikaj forsownego dźwigania po urazie.", srs_default: false, target_cloud_id: "en_c1_strenuous", export_l2: "strenuous", export_pl: "forsowny [fizycznie]", export_note: "Duży nakład siły fizycznej." },
+          { node_id: "syn_3", relation: "synonym", label_l2: "demanding", label_pl_short: "wymagający (neutral)", label_l1: "wymagający [neutral]", context_note: "Pasuje też do ludzi.", sentence_l2: "It is a demanding career.", sentence_pl: "To wymagająca kariera.", srs_default: false, target_cloud_id: "en_c1_demanding", export_l2: "demanding", export_pl: "wymagający [neutral]", export_note: "Pasuje też do ludzi." }
+        ],
+        error_traps: [{ trap_id: "err_1", label_pl_short: "gruelling vs gruesome", wrong: "The gruelling crime scene.", correct: "The gruesome crime scene.", why_short: "Gruesome = makabryczny, gruelling = wyczerpujący." }],
+        exercises: {
+          cloze_items: [{ id: "cl_01", round: 1, node_id: "n_core", prompt_pl: "morderczy [BrE]", sentence_with_blank: "The climb was the most ___ of the season.", answer: "gruelling", accepted_variants: ["grueling"], hint: "g...g" }],
+          shadowing_items: [{ id: "sh_01", text_l2: "The qualifying race turned into a gruelling ordeal under heavy rain.", text_pl: "Wyścig kwalifikacyjny zamienił się w wyczerpującą udrękę w ulewie.", stress_guide: "GROO-ə-ling orDEAL", rates: [0.75, 0.9, 1.0], pause_ms: 4000 }],
+          translate_pool: [{ id: "tr_01", text_l2: "Months of gruelling conditions forged lasting trust.", ref_pl: "Miesiące morderczych warunków wykuły trwałe zaufanie.", alt_pl_notes: "Kolokacja: gruelling conditions.", key_phrases: ["gruelling"] }],
+          synonyms_module: { shared_frame: "A(n) ___ trek.", contrasts: [{ word: "gruelling", article: "a", delta_meaning: "Skrajnie wyczerpujący.", register_shift: "intense", fit_score: 5 }] },
+          antonyms_module: [{ id: "an_01", pair_l2: "effortless", pair_pl: "bezwysiłkowy", direction_sentence_orig: "Gruelling sprint.", direction_sentence_opposite: "Effortless glide.", nuance_note: "Lekkość.", quiz_prompt: "It felt ___." }],
+          mixed_test: [{ id: "mt_01", type: "polglish_fix", label: "Paronimy", prompt: "A gruelling crime scene.", answer: "gruesome", accepted_answers: ["gruesome"], explanation: "Gruesome = makabryczny." }],
+          speaking_prompt: { duration_sec: 60, task_pl: "Opisz morderczy trening lub grafik.", required_node_ids: ["n_core", "col_1", "syn_2"], self_check_criteria: ["BrE: -ll-."] }
+        }
+      },
+      {
+        schema_version: "1.0", cloud_id: "en_c1_strenuous", source_tag: "Skipper Unit 2 / C1: strenuous",
+        lang_code: "en-GB", lang_short: "EN", base_lang_short: "PL", cefr: "C1", entry_type: "lexical", immersion_mode: "L2_FIRST",
+        core: {
+          term_l2: "strenuous", term_l1: "forsowny, wymagający dużego wysiłku [C1]",
+          def_l2: "Needing a great deal of physical effort or determined opposition.",
+          pos: "adjective", register_value: 0.65, register_label: "neutral / formal", connotation: "neutral",
+          core_note_120: "Akcent: STREN-ju-əs. Opisuje wysiłek i stanowczy sprzeciw, nigdy ludzi.",
+          extra_meta: { ipa_uk: "/ˈstren.ju.əs/", stress: "STREN-ju-əs", prep: "make a strenuous effort" },
+          anchor_tips: ["Exercise bez -s: avoid strenuous exercise.", "Z effort zawsze make, nie do."]
+        },
+        nodes: [
+          { node_id: "n_core", relation: "core", label_l2: "strenuous", label_pl_short: "forsowny", label_l1: "forsowny [C1]", context_note: "Akcent: STREN-ju-əs.", sentence_l2: "He avoided strenuous labour after surgery.", sentence_pl: "Unikał forsownej pracy po operacji.", srs_default: true, target_cloud_id: null, export_l2: "strenuous", export_pl: "forsowny [C1]", export_note: "Akcent: STREN-ju-əs." },
+          { node_id: "col_1", relation: "collocation", label_l2: "strenuous exercise", label_pl_short: "forsowne ćwiczenia", label_l1: "forsowne ćwiczenia [niepolicz.]", context_note: "Bez końcówki -s.", sentence_l2: "Avoid strenuous exercise for six weeks.", sentence_pl: "Unikaj forsownych ćwiczeń przez sześć tygodni.", srs_default: true, target_cloud_id: null, export_l2: "strenuous exercise", export_pl: "forsowne ćwiczenia", export_note: "Bez końcówki -s." },
+          { node_id: "syn_1", relation: "synonym", label_l2: "gruelling", label_pl_short: "morderczy, skrajny", label_l1: "morderczy [BrE]", context_note: "Mocniejsze niż strenuous.", sentence_l2: "A gruelling six-hour leg.", sentence_pl: "Morderczy sześciogodzinny odcinek.", srs_default: false, target_cloud_id: "en_c1_gruelling", export_l2: "gruelling", export_pl: "morderczy [BrE]", export_note: "Mocniejsze niż strenuous." },
+          { node_id: "syn_2", relation: "synonym", label_l2: "arduous", label_pl_short: "żmudny, mozolny", label_l1: "żmudny [formal]", context_note: "Długotrwały trud.", sentence_l2: "An arduous chore.", sentence_pl: "Żmudne zajęcie.", srs_default: false, target_cloud_id: "en_c1_arduous", export_l2: "arduous", export_pl: "żmudny [formal]", export_note: "Długotrwały trud." }
+        ],
+        error_traps: [{ trap_id: "err_1", label_pl_short: "make effort nie do", wrong: "Did a strenuous effort.", correct: "Made a strenuous effort.", why_short: "Z effort używamy make." }],
+        exercises: {
+          cloze_items: [{ id: "cl_01", round: 1, node_id: "col_1", prompt_pl: "forsowne ćwiczenia", sentence_with_blank: "Avoid ___ after surgery.", answer: "strenuous exercise", accepted_variants: [], hint: "s... e..." }],
+          shadowing_items: [{ id: "sh_01", text_l2: "Despite strenuous objections from residents, the project proceeded.", text_pl: "Mimo stanowczego sprzeciwu mieszkańców projekt ruszył.", stress_guide: "STREN-ju-əs obJECtions", rates: [0.75, 0.9, 1.0], pause_ms: 4000 }],
+          translate_pool: [{ id: "tr_01", text_l2: "They made a strenuous effort to finish on time.", ref_pl: "Włożyli ogromny wysiłek, by skończyć na czas.", alt_pl_notes: "Kolokacja: make a strenuous effort.", key_phrases: ["strenuous effort"] }],
+          synonyms_module: { shared_frame: "A(n) ___ programme.", contrasts: [{ word: "strenuous", article: "a", delta_meaning: "Wysiłek fizyczny.", register_shift: "formal", fit_score: 5 }] },
+          antonyms_module: [{ id: "an_01", pair_l2: "gentle", pair_pl: "łagodny", direction_sentence_orig: "Strenuous run.", direction_sentence_opposite: "Gentle walk.", nuance_note: "Dla ćwiczeń.", quiz_prompt: "Choose ___ stretching." }],
+          mixed_test: [{ id: "mt_01", type: "polglish_fix", label: "Popraw czasownik", prompt: "He did a strenuous effort.", answer: "made", accepted_answers: ["made", "made a strenuous effort"], explanation: "Make effort, nie do." }],
+          speaking_prompt: { duration_sec: 60, task_pl: "Opowiedz o wysiłku fizycznym lub sprzeciwie.", required_node_ids: ["n_core", "col_1", "syn_1"], self_check_criteria: ["Bez -s przy exercise."] }
+        }
+      },
+      {
+        schema_version: "1.0", cloud_id: "en_c1_tedious", source_tag: "Skipper Unit 2 / C1: tedious",
+        lang_code: "en-GB", lang_short: "EN", base_lang_short: "PL", cefr: "C1", entry_type: "lexical", immersion_mode: "L2_FIRST",
+        core: {
+          term_l2: "tedious", term_l1: "nużący, monotonny [o zadaniu/procesie, C1]",
+          def_l2: "Too long, slow, or dull; causing boredom and frustration.",
+          pos: "adjective", register_value: 0.62, register_label: "neutral / formal", connotation: "negative",
+          core_note_120: "Akcent: TEE-di-əs. O monotonnych zadaniach, nigdy o ludziach (tam boring).",
+          extra_meta: { ipa_uk: "/ˈtiː.di.əs/", stress: "TEE-di-əs", word_family: "tedious, tediously, tedium" },
+          anchor_tips: ["Nie opisuje ludzi (tam boring/dull).", "Rzeczownik: tedium (formal C1)."]
+        },
+        nodes: [
+          { node_id: "n_core", relation: "core", label_l2: "tedious", label_pl_short: "nużący, monotonny", label_l1: "nużący [C1]", context_note: "Akcent: TEE-di-əs.", sentence_l2: "Updating expired passwords by hand is tedious.", sentence_pl: "Ręczna aktualizacja haseł jest nużąca.", srs_default: true, target_cloud_id: null, export_l2: "tedious", export_pl: "nużący, monotonny", export_note: "Akcent: TEE-di-əs." },
+          { node_id: "col_1", relation: "collocation", label_l2: "tedious task", label_pl_short: "nużące zadanie", label_l1: "nużące zadanie", context_note: "Monotonne zadanie.", sentence_l2: "Sorting receipts was a tedious task.", sentence_pl: "Sortowanie rachunków było nużącym zadaniem.", srs_default: true, target_cloud_id: null, export_l2: "tedious task", export_pl: "nużące zadanie", export_note: "Monotonne zadanie." },
+          { node_id: "syn_1", relation: "synonym", label_l2: "arduous", label_pl_short: "żmudny, wyczerpujący", label_l1: "żmudny [wysiłek]", context_note: "Wysiłek zamiast samej nudy.", sentence_l2: "Clearing snow was arduous.", sentence_pl: "Odśnieżanie było żmudne.", srs_default: false, target_cloud_id: "en_c1_arduous", export_l2: "arduous", export_pl: "żmudny [wysiłek]", export_note: "Wysiłek zamiast samej nudy." },
+          { node_id: "ant_1", relation: "antonym", label_l2: "absorbing", label_pl_short: "pochłaniający", label_l1: "pochłaniający [antonim]", context_note: "Przykuwający uwagę.", sentence_l2: "The film proved absorbing.", sentence_pl: "Film okazał się wciągający.", srs_default: false, target_cloud_id: null, export_l2: "absorbing", export_pl: "pochłaniający", export_note: "Przykuwający uwagę." }
+        ],
+        error_traps: [{ trap_id: "err_1", label_pl_short: "nie myl z bored", wrong: "I felt tedious.", correct: "I felt bored.", why_short: "Człowiek jest bored, zadanie jest tedious." }],
+        exercises: {
+          cloze_items: [{ id: "cl_01", round: 1, node_id: "n_core", prompt_pl: "nużący", sentence_with_blank: "Manual data entry is painfully ___.", answer: "tedious", accepted_variants: [], hint: "t...s" }],
+          shadowing_items: [{ id: "sh_01", text_l2: "Digitising dusty ledgers started as a tedious process for the interns.", text_pl: "Cyfryzacja zakurzonych ksiąg zaczęła się jako nużący proces.", stress_guide: "TEE-di-əs PROcess", rates: [0.75, 0.9, 1.0], pause_ms: 4000 }],
+          translate_pool: [{ id: "tr_01", text_l2: "Escape the daily tedium of motorway traffic.", ref_pl: "Ucieknij od codziennej monotonii korka.", alt_pl_notes: "Rzeczownik tedium.", key_phrases: ["tedium"] }],
+          synonyms_module: { shared_frame: "A(n) ___ chore.", contrasts: [{ word: "tedious", article: "a", delta_meaning: "Monotonny i długi.", register_shift: "neutral", fit_score: 5 }] },
+          antonyms_module: [{ id: "an_01", pair_l2: "absorbing", pair_pl: "pochłaniający", direction_sentence_orig: "Tedious call.", direction_sentence_opposite: "Absorbing book.", nuance_note: "Wciągające.", quiz_prompt: "So ___!" }],
+          mixed_test: [{ id: "mt_01", type: "polglish_fix", label: "Popraw uczucie", prompt: "I was tedious during the meeting.", answer: "bored", accepted_answers: ["bored"], explanation: "Bored opisuje uczucie osoby." }],
+          speaking_prompt: { duration_sec: 60, task_pl: "Opisz monotonny obowiązek.", required_node_ids: ["n_core", "col_1", "ant_1"], self_check_criteria: ["Użyłem(-am) długiego /iː/."] }
+        }
+      },
+      {
+        schema_version: "1.0", cloud_id: "it_a1_caffe", source_tag: "IT A1: caffè",
+        lang_code: "it-IT", lang_short: "IT", base_lang_short: "PL", cefr: "A1", entry_type: "lexical", immersion_mode: "L1_FIRST",
+        core: {
+          term_l2: "caffè", term_l1: "kawa [we Włoszech zwykle espresso, rodzaj męski]",
+          def_l2: "Bevanda calda e scura molto comune in Italia.",
+          pos: "noun (maschile)", register_value: 0.35, register_label: "everyday / neutral", connotation: "neutral",
+          core_note_120: "Rodzaj męski: il caffè. L.mn. bez zmian (i caffè). Akcent zawsze na końcu: kaf-FE.",
+          extra_meta: { ipa: "/kafˈfɛ/", stress: "kaf-FE", gender: "maschile (il / un)", plural: "i caffè (nieodmienne)" },
+          anchor_tips: ["Rodzaj męski (il caffè / un caffè).", "Nieodmienna liczba mnoga (due caffè).", "Samo 'latte' oznacza wyłącznie mleko."]
+        },
+        nodes: [
+          { node_id: "n_core", relation: "core", label_l2: "caffè", label_pl_short: "kawa (espresso)", label_l1: "kawa [m., espresso]", context_note: "Akcent na końcu: kaf-FE.", sentence_l2: "Il caffè italiano è molto buono.", sentence_pl: "Włoska kawa jest bardzo dobra.", srs_default: true, target_cloud_id: null, export_l2: "caffè", export_pl: "kawa [espresso, m.]", export_note: "Akcent na końcu: kaf-FE." },
+          { node_id: "col_1", relation: "collocation", label_l2: "un caffè", label_pl_short: "espresso (w barze)", label_l1: "espresso / jedna kawa", context_note: "Rodzaj męski: un caffè.", sentence_l2: "Vorrei un caffè, per favore.", sentence_pl: "Poproszę kawę, bardzo proszę.", srs_default: true, target_cloud_id: null, export_l2: "un caffè", export_pl: "espresso [w barze]", export_note: "Rodzaj męski: un caffè." },
+          { node_id: "col_2", relation: "collocation", label_l2: "caffè macchiato", label_pl_short: "espresso z mlekiem", label_l1: "espresso z odrobiną mleka", context_note: "Wymowa: mak-KJA-to.", sentence_l2: "Prendo un caffè macchiato.", sentence_pl: "Biorę espresso z odrobiną mleka.", srs_default: true, target_cloud_id: null, export_l2: "caffè macchiato", export_pl: "espresso z mlekiem", export_note: "Wymowa: mak-KJA-to." },
+          { node_id: "col_3", relation: "collocation", label_l2: "caffè freddo", label_pl_short: "zimna kawa", label_l1: "zimna, mrożona kawa", context_note: "Przymiotnik po rzeczowniku.", sentence_l2: "In agosto ordino un caffè freddo.", sentence_pl: "W sierpniu zamawiam zimną kawę.", srs_default: true, target_cloud_id: null, export_l2: "caffè freddo", export_pl: "zimna kawa [latem]", export_note: "Przymiotnik po rzeczowniku." },
+          { node_id: "gram_1", relation: "grammar_family", label_l2: "due caffè", label_pl_short: "dwie kawy (nieodm.)", label_l1: "dwie kawy [l.mn. bez zmiany]", context_note: "Bez końcówki -i.", sentence_l2: "Due caffè e due cornetti.", sentence_pl: "Dwie kawy i dwa rogaliki.", srs_default: false, target_cloud_id: null, export_l2: "due caffè", export_pl: "dwie kawy [nieodm.]", export_note: "Bez końcówki -i." }
+        ],
+        error_traps: [
+          { trap_id: "err_1", label_pl_short: "kawa = rodzaj męski", wrong: "Vorrei una caffè.", correct: "Vorrei un caffè.", why_short: "Il caffè to rodzaj męski." },
+          { trap_id: "err_2", label_pl_short: "latte = mleko", wrong: "Un latte al bar.", correct: "Un caffellatte.", why_short: "Samo latte to mleko." }
+        ],
+        exercises: {
+          cloze_items: [{ id: "cl_01", round: 1, node_id: "col_1", prompt_pl: "jedna kawa", sentence_with_blank: "Vorrei ___, per favore.", answer: "un caffè", accepted_variants: ["un caffe"], hint: "un c..." }, { id: "cl_02", round: 1, node_id: "gram_1", prompt_pl: "dwie kawy", sentence_with_blank: "Buongiorno, ___.", answer: "due caffè", accepted_variants: ["due caffe"], hint: "due c..." }],
+          shadowing_items: [{ id: "sh_01", text_l2: "Un caffè, grazie.", text_pl: "Kawę (espresso), dziękuję.", stress_guide: "Un kaf-FE, GRA-tsje.", rates: [0.75, 0.9, 1.0], pause_ms: 3000 }, { id: "sh_02", text_l2: "Due caffè al banco.", text_pl: "Dwie kawy przy barze.", stress_guide: "DU-e kaf-FE al BAN-ko.", rates: [0.75, 0.9, 1.0], pause_ms: 3200 }],
+          translate_pool: [{ id: "tr_01", text_l2: "La mattina prendo sempre un caffè al bar.", ref_pl: "Rano zawsze piję kawę w barze.", alt_pl_notes: "Al bar = przy ladzie.", key_phrases: ["un caffè"] }],
+          synonyms_module: null, antonyms_module: [],
+          mixed_test: [{ id: "mt_01", type: "polglish_fix", label: "Popraw rodzajnik", prompt: "Vorrei una caffè.", answer: "un caffè", accepted_answers: ["un caffè", "un caffe"], explanation: "Il caffè to rodzaj męski." }, { id: "mt_03", type: "form_transformation", label: "Liczba mnoga", prompt: "un caffè → dwie kawy: ___", answer: "due caffè", accepted_answers: ["due caffè", "due caffe"], explanation: "Nieodmienne w liczbie mnogiej." }],
+          speaking_prompt: { duration_sec: 25, task_pl: "Zamów w 25 s kawę przy włoskim barze.", required_node_ids: ["col_1", "col_2", "col_3"], self_check_criteria: ["Użyłem(-am) rodzaju męskiego un caffè."] }
+        }
+      }
+    ];
+
+    let appStore = {
+      schema: "lexicloud_store_v2", updatedAt: 0, activeLang: "ALL", activeCloudId: "en_c1_arduous",
+      breadcrumbs: ["en_c1_arduous"], customCloudsRaw: {}, builtInOverridesRaw: {},
+      cloudStates: {}, queueOrderByLang: {}, queueModeByLang: {}
+    };
+    let syncCfg = { url: "", autoSync: true, lastSyncAt: 0, lastStatus: "nie skonfigurowano" };
+    let cloudPushTimer = null;
+
+    let DATA = BUILTIN_CLOUDS[0], currentTab = "cloud", previousNonSrsTab = "cloud";
+    let selectedNodeId = "n_core", nodeCardCollapsed = false, sentenceMasked = false;
+    let showPlUnderNodes = true, zakryjMode = false, zakryjRevealed = new Set();
+    let currentClozeRound = 1, audioPlaybackToken = 0, audioActiveIdx = -1;
+    let libModalTab = "browse", libBrowseLang = "ALL", libBrowseCefr = "ALL", libBrowseQuery = "";
+    let queueModalLang = "EN", queueRandomSeedMap = {}, srsJustRated = false;
+    let pendingCloudRaw = null, editorSection = "core", editorDraft = null, toastTimer = null;
+
+    function todayIso() { return new Date().toISOString().slice(0, 10); }
+    function escapeHtml(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+    function pluralChmura(n) { const a = Math.abs(Number(n) || 0), m10 = a % 10, m100 = a % 100; if (a === 1) return "chmura"; if (m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14)) return "chmury"; return "chmur"; }
+    function getLangMeta(code) {
+      const c = String(code || "").toUpperCase();
+      if (c === "EN") return { code: "EN", flag: "🇬🇧", name: "Angielski" };
+      if (c === "IT") return { code: "IT", flag: "🇮🇹", name: "Włoski" };
+      if (c === "CS") return { code: "CS", flag: "🇨🇿", name: "Czeski" };
+      if (c === "FR") return { code: "FR", flag: "🇫🇷", name: "Francuski" };
+      if (c === "ES") return { code: "ES", flag: "🇪🇸", name: "Hiszpański" };
+      if (c === "DE") return { code: "DE", flag: "🇩🇪", name: "Niemiecki" };
+      return { code: c || "??", flag: "🌐", name: c || "Inny" };
+    }
+    function showToast(msg) { const box = document.getElementById("toastBox"); if (!box) return; box.textContent = msg; box.classList.remove("hidden"); clearTimeout(toastTimer); toastTimer = setTimeout(() => box.classList.add("hidden"), 2600); }
+    function openModal(id) { const el = document.getElementById(id); if (el) el.classList.remove("hidden"); }
+    function closeModal(id) { const el = document.getElementById(id); if (el) el.classList.add("hidden"); }
+
+    function loadSyncCfg() {
+      try {
+        const raw = localStorage.getItem(SYNC_CFG_KEY);
+        if (raw) { const p = JSON.parse(raw); syncCfg = { url: String(p.url || "").trim(), autoSync: p.autoSync !== false, lastSyncAt: Number(p.lastSyncAt || 0), lastStatus: p.lastStatus || "gotowe" }; }
+      } catch (e) {}
+      updateCloudSyncUi();
+    }
+    function saveSyncCfg() { try { localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(syncCfg)); } catch (e) {} updateCloudSyncUi(); }
+    function updateCloudSyncUi(dotColor = null, textOverride = null) {
+      const dot = document.getElementById("cloudSyncDot");
+      const box = document.getElementById("cloudSyncStatusBox");
+      const footer = document.getElementById("footerSyncStatus");
+      const url = syncCfg.url;
+      const color = dotColor || (!url ? "bg-slate-400" : "bg-emerald-500");
+      if (dot) dot.className = `w-2 h-2 rounded-full inline-block ${color}`;
+      const timeStr = syncCfg.lastSyncAt ? new Date(syncCfg.lastSyncAt).toLocaleString("pl-PL") : "nigdy";
+      const msg = textOverride || (url ? `Połączono • ostatnia synchronizacja: ${timeStr}` : "Status: nie skonfigurowano URL synchronizacji.");
+      if (box) box.textContent = msg;
+      if (footer) footer.textContent = url ? `LexiCloud v1.0 • ☁ Google Drive (${timeStr})` : "LexiCloud v1.0 • localStorage • offline-first";
+    }
+    function scheduleCloudPush() {
+      if (!syncCfg.url || !syncCfg.autoSync) return;
+      clearTimeout(cloudPushTimer);
+      cloudPushTimer = setTimeout(() => pushStateToCloud(true), 1200);
+    }
+
+    async function pushStateToCloud(silent = false) {
+      if (!syncCfg.url) { if (!silent) showToast("Wklej najpierw URL Web App w panelu ☁ Chmura."); return; }
+      updateCloudSyncUi("bg-amber-400", "Trwa wysyłanie w paczkach do Dysku Google...");
+      try {
+        const payloadStr = JSON.stringify({ updatedAt: appStore.updatedAt || Date.now(), state: appStore });
+        const chunkSize = 700;
+        const total = Math.ceil(payloadStr.length / chunkSize);
+        const batchId = String(Date.now());
+        const sep = syncCfg.url.includes("?") ? "&" : "?";
+
+        for (let i = 0; i < total; i++) {
+          const chunk = payloadStr.slice(i * chunkSize, (i + 1) * chunkSize);
+          updateCloudSyncUi("bg-amber-400", `Wysyłam paczkę ${i + 1} / ${total}...`);
+          const url = `${syncCfg.url}${sep}app=lexicloud&action=save_chunk&id=${encodeURIComponent(batchId)}&idx=${i}&total=${total}&chunk=${encodeURIComponent(chunk)}`;
+          await fetch(url, { mode: "no-cors" });
+        }
+
+        syncCfg.lastSyncAt = Date.now();
+        syncCfg.lastStatus = "OK (save_chunk no-cors)";
+        saveSyncCfg();
+        if (!silent) showToast("Wysłano wszystkie paczki do Dysku Google!");
+      } catch (err) {
+        updateCloudSyncUi("bg-rose-500", "Błąd wysyłania: " + err.message);
+        if (!silent) showToast("Błąd synchronizacji: " + err.message);
+      }
+    }
+
+    async function pullStateFromCloud(silent = false) {
+      if (!syncCfg.url) { if (!silent) showToast("Wklej najpierw URL Web App w panelu ☁ Chmura."); return; }
+      updateCloudSyncUi("bg-amber-400", "Sprawdzam najnowszą wersję na Dysku Google...");
+      try {
+        const sep = syncCfg.url.includes("?") ? "&" : "?";
+        const res = await fetch(`${syncCfg.url}${sep}app=lexicloud&action=load&t=${Date.now()}`);
+        const data = await res.json();
+        if (!data || !data.ok) throw new Error((data && data.error) || "Nieznany błąd odczytu");
+        if (data.empty || !data.state) {
+          updateCloudSyncUi("bg-sky-500", "Plik w chmurze jest jeszcze pusty — wyślij stan bieżący.");
+          if (!silent) showToast("Brak zapisu w chmurze — kliknij ↑ Wyślij do chmury.");
+          return;
+        }
+        const remoteTs = Number(data.updatedAt || data.state.updatedAt || 0);
+        const localTs = Number(appStore.updatedAt || 0);
+        if (silent && remoteTs <= localTs) {
+          syncCfg.lastSyncAt = Date.now();
+          saveSyncCfg();
+          return;
+        }
+        appStore = { ...appStore, ...data.state, updatedAt: remoteTs || Date.now() };
+        try { localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(appStore)); } catch (e) {}
+        syncCfg.lastSyncAt = Date.now();
+        saveSyncCfg();
+        DATA = getCloudById(appStore.activeCloudId) || BUILTIN_CLOUDS[0];
+        renderLanguageBar(); renderBreadcrumbs(); updateStatusBadges(); renderMainTabs();
+        if (currentTab === "cloud") { renderNodeCard(); renderCloudSvg(); } else switchTab(currentTab);
+        showToast("Pobrano najnowsze postępy z chmury!");
+      } catch (err) {
+        updateCloudSyncUi("bg-rose-500", "Błąd pobierania: " + err.message);
+        if (!silent) showToast("Błąd pobierania: " + err.message);
+      }
+    }
+
+    function loadAppStore() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_V2);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && typeof p === "object") {
+            appStore = { schema: "lexicloud_store_v2", updatedAt: Number(p.updatedAt || 0), activeLang: p.activeLang || "ALL", activeCloudId: p.activeCloudId || "en_c1_arduous", breadcrumbs: Array.isArray(p.breadcrumbs) && p.breadcrumbs.length ? p.breadcrumbs : ["en_c1_arduous"], customCloudsRaw: p.customCloudsRaw || {}, builtInOverridesRaw: p.builtInOverridesRaw || {}, cloudStates: p.cloudStates || {}, queueOrderByLang: p.queueOrderByLang || {}, queueModeByLang: p.queueModeByLang || {} };
+            return;
+          }
+        }
+        const leg = localStorage.getItem(LEGACY_STORAGE_KEY_V1);
+        if (leg) appStore.cloudStates.en_c1_arduous = JSON.parse(leg);
+      } catch (e) {}
+    }
+    function saveAppStore(skipCloud = false) {
+      appStore.updatedAt = Date.now();
+      try { localStorage.setItem(STORAGE_KEY_V2, JSON.stringify(appStore)); } catch (e) {}
+      if (!skipCloud) scheduleCloudPush();
+    }
+    function isBuiltInCloud(cloudId) { return BUILTIN_CLOUDS.some((c) => c.cloud_id === cloudId); }
+    function getAllClouds() {
+      const map = new Map();
+      BUILTIN_CLOUDS.forEach((c) => { const ov = appStore.builtInOverridesRaw?.[c.cloud_id]; map.set(c.cloud_id, ov ? JSON.parse(JSON.stringify(ov)) : JSON.parse(JSON.stringify(c))); });
+      Object.entries(appStore.customCloudsRaw || {}).forEach(([id, raw]) => { if (raw && raw.cloud_id) map.set(id, JSON.parse(JSON.stringify(raw))); });
+      return Array.from(map.values());
+    }
+    function getCloudById(id) { return getAllClouds().find((c) => c.cloud_id === id) || null; }
+    function getAvailableLanguages() {
+      const counts = {};
+      getAllClouds().forEach((c) => { const code = String(c.lang_short || "EN").toUpperCase(); counts[code] = (counts[code] || 0) + 1; });
+      return Object.keys(counts).sort().map((code) => ({ ...getLangMeta(code), count: counts[code] }));
+    }
+    function getFilteredClouds(lf, cf, q) {
+      const l = String(lf || "ALL").toUpperCase(), c = String(cf || "ALL").toUpperCase(), s = String(q || "").trim().toLowerCase();
+      return getAllClouds().filter((cl) => {
+        if (l !== "ALL" && String(cl.lang_short || "").toUpperCase() !== l) return false;
+        if (c !== "ALL" && String(cl.cefr || "").toUpperCase() !== c) return false;
+        if (s && ![cl.cloud_id, cl.source_tag, cl.tag, cl.core?.term_l2, cl.core?.term_l1].filter(Boolean).join(" ").toLowerCase().includes(s)) return false;
+        return true;
+      });
+    }
+    function getCurrentState(cloudId = DATA.cloud_id) {
+      if (!appStore.cloudStates[cloudId]) {
+        const cl = getCloudById(cloudId);
+        appStore.cloudStates[cloudId] = {
+          srsSelectedIds: (cl ? cl.nodes : []).filter((n) => n.srs_default).map((n) => n.node_id),
+          ikeaText: "", clozeAnswers: {}, clozeScore: null, mixedAnswers: {}, mixedScore: null,
+          srs: { reps: 0, interval_days: 0, ef: 2.0, due_date: todayIso(), last_review_date: null, error_dates: [], history_10d: {} }
+        };
+      }
+      return appStore.cloudStates[cloudId];
+    }
+    function countRecentErrors10d(errorDates, refIso) {
+      const ref = new Date(refIso + "T00:00:00Z").getTime();
+      return (errorDates || []).filter((d) => { const diff = (ref - new Date(String(d) + "T00:00:00Z").getTime()) / 86400000; return diff >= 0 && diff <= 10; }).length;
+    }
+    function computeFirstRatings10d(history, refIso) {
+      const ref = new Date(refIso + "T00:00:00Z").getTime();
+      let t = 0, s = 0, l = 0;
+      Object.entries(history || {}).forEach(([d, q]) => {
+        const diff = (ref - new Date(d + "T00:00:00Z").getTime()) / 86400000;
+        if (diff >= 0 && diff <= 10) { if (q <= 1) t++; else if (q <= 3) s++; else l++; }
+      });
+      return { t, s, l, text: `${t}T ${s}Ś ${l}Ł` };
+    }
+    function applySm2Transition(srsIn, q, refIso) {
+      const srs = { reps: Number(srsIn.reps || 0), interval_days: Number(srsIn.interval_days || 0), ef: Number(srsIn.ef || 2.0), due_date: srsIn.due_date || refIso, last_review_date: refIso, error_dates: Array.isArray(srsIn.error_dates) ? srsIn.error_dates.slice() : [], history_10d: { ...(srsIn.history_10d || {}) } };
+      if (!srs.history_10d[refIso]) srs.history_10d[refIso] = q;
+      if (q <= 1) { srs.reps = 0; srs.interval_days = 0; srs.ef = Math.max(1.3, +(srs.ef - 0.2).toFixed(2)); srs.error_dates.push(refIso); }
+      else if (q <= 3) { srs.reps += 1; srs.interval_days = srs.reps === 1 ? 1 : srs.reps === 2 ? 3 : srs.reps === 3 ? 6 : Math.min(90, Math.round(srs.interval_days * srs.ef)); srs.ef = Math.max(1.3, +(srs.ef - 0.05).toFixed(2)); }
+      else { srs.reps += 1; srs.interval_days = srs.reps === 1 ? 2 : srs.reps === 2 ? 5 : srs.reps === 3 ? 10 : Math.min(90, Math.round(srs.interval_days * srs.ef)); srs.ef = Math.min(2.5, +(srs.ef + 0.1).toFixed(2)); }
+      const nd = new Date(refIso + "T00:00:00Z"); nd.setUTCDate(nd.getUTCDate() + srs.interval_days); srs.due_date = nd.toISOString().slice(0, 10);
+      return srs;
+    }
+    function getCloudSummaryStats(cl) {
+      const st = getCurrentState(cl.cloud_id), srs = st.srs || { reps: 0, interval_days: 0, ef: 2.0, due_date: todayIso(), error_dates: [] };
+      const today = todayIso(), dueDate = srs.due_date || today, err10 = countRecentErrors10d(srs.error_dates, today), isLeech = err10 > 3, isDue = dueDate <= today;
+      const diffDays = Math.max(0, Math.round((new Date(dueDate + "T00:00:00Z") - new Date(today + "T00:00:00Z")) / 86400000));
+      let statusLabel = isDue ? (srs.reps === 0 ? "Nowa" : "Na dziś") : `Za ${diffDays} d`;
+      let statusCls = isDue ? "bg-amber-50 text-amber-800 border-amber-200" : "bg-emerald-50 text-emerald-800 border-emerald-200";
+      if (isLeech) { statusLabel = isDue ? "⚠️ Leech · dziś" : `⚠️ Leech · za ${diffDays} d`; statusCls = "bg-rose-50 text-rose-800 border-rose-300"; }
+      return { ef: Number(srs.ef || 2.0), err10, isLeech, isDue, statusLabel, statusCls, srsCount: (st.srsSelectedIds || []).length };
+    }
+    function getCurrentSyntheticScore() {
+      const st = getCurrentState(), scores = [st.clozeScore, st.mixedScore].filter((x) => typeof x === "number");
+      if (!scores.length) return { score: null, label: "brak danych", criticalGate: false };
+      const avg = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length), crit = scores.some((s) => s < 50);
+      return { score: avg, label: crit || avg < 60 ? "Trudne" : avg < 85 ? "Średnie" : "Łatwe", criticalGate: crit };
+    }
+    window.resetZakryjReveals = function() { try { zakryjRevealed = new Set(); sentenceMasked = false; renderNodeCard(); renderCloudSvg(); } catch (e) {} };
+    function renderLanguageBar() {
+      const langs = getAvailableLanguages(), allCount = getAllClouds().length, active = appStore.activeLang || "ALL";
+      const btnCls = (on) => `px-2 py-1 rounded-lg text-[11px] font-bold transition ${on ? "bg-[#1E3A5F] text-white shadow-xs" : "text-slate-600 hover:bg-white"}`;
+      document.getElementById("langFilterBar").innerHTML = `<button type="button" onclick="setActiveLang('ALL')" class="${btnCls(active === 'ALL')}">Wszystkie · ${allCount}</button>` + langs.map((l) => `<button type="button" onclick="setActiveLang('${l.code}')" class="${btnCls(active === l.code)}">${l.flag} ${l.code} · ${l.count}</button>`).join("");
+      const filtered = getFilteredClouds(active, "ALL", "");
+      document.getElementById("cloudSelect").innerHTML = filtered.map((c) => `<option value="${escapeHtml(c.cloud_id)}" ${c.cloud_id === DATA.cloud_id ? "selected" : ""}>${getLangMeta(c.lang_short).flag} ${escapeHtml(c.core.term_l2)} (${c.cefr})</option>`).join("");
+    }
+    function setActiveLang(code) {
+      appStore.activeLang = code; saveAppStore();
+      const filtered = getFilteredClouds(code, "ALL", "");
+      if (filtered.length && !filtered.some((c) => c.cloud_id === DATA.cloud_id)) switchCloud(filtered[0].cloud_id, false);
+      else { renderLanguageBar(); updateStatusBadges(); }
+      showToast(`Filtr języka: ${code === "ALL" ? "Wszystkie" : code} (${filtered.length} ${pluralChmura(filtered.length)})`);
+    }
+    function renderBreadcrumbs() {
+      const trail = (appStore.breadcrumbs || [DATA.cloud_id]).slice(-4);
+      document.getElementById("breadcrumbsBar").innerHTML = trail.map((cid, i) => {
+        const cl = getCloudById(cid), label = cl ? cl.core.term_l2 : cid;
+        return `${i > 0 ? '<span class="text-slate-300">›</span>' : ""}<button type="button" onclick="switchCloud('${escapeHtml(cid)}', false)" class="hover:text-indigo-700 font-semibold ${cid === DATA.cloud_id ? "text-[#1E3A5F]" : ""}">${escapeHtml(label)}</button>`;
+      }).join("");
+    }
+    function getAvailableTabs() {
+      const ex = DATA.exercises || {};
+      const hasSyn = !!(ex.synonyms_module && Array.isArray(ex.synonyms_module.contrasts) && ex.synonyms_module.contrasts.length);
+      const hasAnt = Array.isArray(ex.antonyms_module) && ex.antonyms_module.length > 0;
+      return [{ id: "cloud", label: "Mapa" }, { id: "cloze", label: "Luki" }, { id: "shadowing", label: "Shadowing" }, { id: "translate", label: "Przetłumacz" }, { id: "audio", label: "🔊 Audio" }, ...(hasSyn ? [{ id: "synonyms", label: "Synonimy" }] : []), ...(hasAnt ? [{ id: "antonyms", label: "Antonimy" }] : []), { id: "mixed", label: "Test mieszany" }, { id: "speaking", label: "Speaking" }, { id: "srs", label: "★ Ocena & SRS" }];
+    }
+    function renderMainTabs() {
+      document.getElementById("mainTabsBar").innerHTML = getAvailableTabs().map((t) => `<button type="button" onclick="switchTab('${t.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${currentTab === t.id ? "bg-[#1E3A5F] text-white shadow-xs" : "text-slate-600 hover:bg-white border border-transparent hover:border-slate-200"}">${t.label}</button>`).join("");
+    }
+    function switchTab(tabId) {
+      if (tabId !== "srs" && tabId !== "editor") previousNonSrsTab = tabId;
+      currentTab = tabId;
+      const map = { cloud: "tabPanelCloud", cloze: "tabPanelCloze", shadowing: "tabPanelShadowing", translate: "tabPanelTranslate", audio: "tabPanelAudio", synonyms: "tabPanelSynonyms", antonyms: "tabPanelAntonyms", mixed: "tabPanelMixed", speaking: "tabPanelSpeaking", srs: "tabPanelSrs", editor: "tabPanelEditor" };
+      Object.entries(map).forEach(([k, id]) => { const el = document.getElementById(id); if (el) el.classList.toggle("hidden", k !== tabId); });
+      renderMainTabs();
+      if (tabId === "cloud") { renderNodeCard(); renderCloudSvg(); } else if (tabId === "cloze") renderCloze(); else if (tabId === "shadowing") renderShadowing(); else if (tabId === "translate") renderTranslate(); else if (tabId === "audio") renderAudioPlaylist(); else if (tabId === "synonyms") renderSynonyms(); else if (tabId === "antonyms") renderAntonyms(); else if (tabId === "mixed") renderMixedTest(); else if (tabId === "speaking") renderSpeaking(); else if (tabId === "srs") renderSrsPanel(); else if (tabId === "editor") openEditorView();
+    }
+    function updateStatusBadges() {
+      const filtered = getFilteredClouds(appStore.activeLang || "ALL", "ALL", ""), dueCount = filtered.filter((c) => getCloudSummaryStats(c).isDue).length;
+      document.getElementById("footerCloudCount").textContent = `${filtered.length} ${pluralChmura(filtered.length)}`;
+      document.getElementById("footerDueCount").textContent = String(dueCount);
+      document.getElementById("queueNavBadge").textContent = String(dueCount);
+      const syn = getCurrentSyntheticScore();
+      document.getElementById("footerSynthScore").innerHTML = syn.score === null ? `Syntetyczna: <strong>—</strong>` : `Syntetyczna: <strong>${syn.score}% (${syn.label})</strong>`;
+      document.getElementById("headerCefrBadge").textContent = DATA.cefr || "C1";
+      const lShort = String(DATA.lang_short || "EN").toUpperCase();
+      document.getElementById("btnToggleZakryj").textContent = zakryjMode ? `Pokaż ${lShort}` : `Zakryj ${lShort} [?]`;
+      document.getElementById("btnTogglePl").textContent = showPlUnderNodes ? "Zakryj PL" : "Pokaż PL";
+    }
+    function switchCloud(cloudId, pushBreadcrumb = true) {
+      const next = getCloudById(cloudId); if (!next) { showToast(`Chmura ${cloudId} nie jest jeszcze wgrana.`); return; }
+      DATA = next; appStore.activeCloudId = cloudId;
+      if (pushBreadcrumb) { appStore.breadcrumbs = (appStore.breadcrumbs || []).filter((id) => id !== cloudId); appStore.breadcrumbs.push(cloudId); }
+      selectedNodeId = (DATA.nodes[0] && DATA.nodes[0].node_id) || "n_core"; zakryjRevealed = new Set(); sentenceMasked = false; srsJustRated = false;
+      saveAppStore(true); renderLanguageBar(); renderBreadcrumbs(); updateStatusBadges(); renderMainTabs();
+      if (currentTab === "editor") openEditorView(); else switchTab(currentTab);
+    }
+    function speakText(text, rate = 0.95, onEnd = null) {
+      if (!text || !("speechSynthesis" in window)) { if (onEnd) onEnd(); return; }
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text); u.lang = DATA.lang_code || "en-GB"; u.rate = rate; if (onEnd) u.onend = onEnd; window.speechSynthesis.speak(u);
+    }
+
+    function renderNodeCard() {
+      const node = DATA.nodes.find((n) => n.node_id === selectedNodeId) || DATA.nodes[0];
+      const box = document.getElementById("nodeCard");
+      if (!node || !box) return;
+      const isHidden = zakryjMode && !zakryjRevealed.has(node.node_id);
+      const st = getCurrentState();
+      const inSrs = (st.srsSelectedIds || []).includes(node.node_id);
+      const jumpTarget = node.target_cloud_id ? getCloudById(node.target_cloud_id) : null;
+      const lShort = String(DATA.lang_short || "EN").toUpperCase();
+      const coreDefL2 = (node.relation === "core" && DATA.core && DATA.core.def_l2) ? DATA.core.def_l2 : "";
+      const maskedSentence = sentenceMasked ? node.sentence_l2.replace(new RegExp(node.label_l2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[...]") : node.sentence_l2;
+
+      if (nodeCardCollapsed) {
+        box.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="text-sm font-extrabold text-[#1E3A5F]">${isHidden ? "[?]" : escapeHtml(node.label_l2)}</span><button type="button" onclick="nodeCardCollapsed=false; renderNodeCard();" class="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-700">Rozwiń ▾</button></div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-lg font-extrabold text-[#1E3A5F]">${isHidden ? "[?]" : escapeHtml(node.label_l2)}</span>
+              <span class="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold uppercase text-slate-600">${escapeHtml(node.relation)}</span>
+              ${inSrs ? '<span class="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800">● W SRS</span>' : ""}
+            </div>
+            <div class="text-xs font-semibold text-indigo-800 mt-0.5">PL: ${escapeHtml(node.label_l1 || node.label_pl_short)}</div>
+            ${coreDefL2 ? `<div class="text-xs text-slate-700 mt-1"><span class="font-bold text-slate-500">${escapeHtml(lShort)}:</span> ${isHidden ? "[?] definicja ukryta do odsłonięcia" : escapeHtml(coreDefL2)}</div>` : ""}
+            <div class="text-[11px] text-slate-500 mt-1">${isHidden ? "[?] Notatka ukryta do odsłonięcia" : escapeHtml(node.context_note || "")}</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${!isHidden ? `<button type="button" onclick="speakText(${JSON.stringify(node.label_l2)})" class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold hover:bg-slate-200">🔊</button>` : ""}
+            <button type="button" onclick="${isHidden ? `zakryjRevealed.add('${escapeHtml(node.node_id)}'); renderNodeCard(); renderCloudSvg();` : "sentenceMasked=!sentenceMasked; renderNodeCard();"}" class="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 hover:bg-indigo-100">${isHidden ? "Odsłoń [?]" : (sentenceMasked ? "Pokaż zdanie" : "Luka [...]")}</button>
+            <button type="button" onclick="toggleNodeSrs('${escapeHtml(node.node_id)}')" class="px-2.5 py-1 rounded-lg border text-xs font-bold ${inSrs ? "bg-emerald-50 border-emerald-300 text-emerald-800" : "bg-white border-slate-200 text-slate-700"}">${inSrs ? "✓ SRS" : "+ SRS"}</button>
+            ${node.target_cloud_id ? (jumpTarget ? `<button type="button" onclick="switchCloud('${escapeHtml(node.target_cloud_id)}', true)" class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Otwórz chmurę: ${escapeHtml(jumpTarget.core.term_l2)} ↗</button>` : `<button type="button" onclick="openLibraryModal(); setLibraryModalTab('upload');" class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800">+ Wgraj ${escapeHtml(node.label_l2)}</button>`) : ""}
+            <button type="button" onclick="editorSection='nodes'; switchTab('editor');" title="Edytuj w Edytorze chmury" class="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900">✎</button>
+            <button type="button" onclick="nodeCardCollapsed=true; renderNodeCard();" class="px-2 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600">Zwiń ▴</button>
+          </div>
+        </div>
+        <div class="mt-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs flex flex-col gap-0.5">
+          <div class="font-semibold text-slate-800">${isHidden ? "[?] Przykładowe zdanie ukryte" : escapeHtml(maskedSentence)}</div>
+          <div class="text-slate-500">${showPlUnderNodes ? escapeHtml(node.sentence_pl || "") : "(tłumaczenie PL ukryte)"}</div>
+        </div>`;
+    }
+
+    function toggleNodeSrs(nodeId) {
+      const st = getCurrentState(); st.srsSelectedIds = st.srsSelectedIds || [];
+      const i = st.srsSelectedIds.indexOf(nodeId); if (i === -1) st.srsSelectedIds.push(nodeId); else st.srsSelectedIds.splice(i, 1);
+      saveAppStore(); renderNodeCard(); renderCloudSvg();
+    }
+    function computeNodePositions(nodes) {
+      const cx = 550, cy = 270, pos = {}, others = nodes.filter((n) => n.relation !== "core"), core = nodes.find((n) => n.relation === "core") || nodes[0];
+      if (core) pos[core.node_id] = { x: cx, y: cy };
+      others.forEach((n, idx) => { const angle = (2 * Math.PI * idx) / Math.max(1, others.length) - Math.PI / 2; pos[n.node_id] = { x: Math.round(cx + 380 * Math.cos(angle)), y: Math.round(cy + 190 * Math.sin(angle)) }; });
+      return pos;
+    }
+    function renderCloudSvg() {
+      const svg = document.getElementById("cloudSvg"); if (!svg) return;
+      const pos = computeNodePositions(DATA.nodes), core = DATA.nodes.find((n) => n.relation === "core") || DATA.nodes[0], srsSet = new Set(getCurrentState().srsSelectedIds || []);
+      const lines = DATA.nodes.filter((n) => n.node_id !== core.node_id).map((n) => {
+        const p1 = pos[core.node_id], p2 = pos[n.node_id], color = n.relation === "synonym" ? "#2563EB" : n.relation === "antonym" ? "#E11D48" : n.relation === "grammar_family" ? "#7C3AED" : "#0F766E";
+        return `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${color}" stroke-width="2" stroke-dasharray="${n.relation === 'synonym' ? '6 4' : ''}" opacity="0.45" />`;
+      }).join("");
+      const nodesSvg = DATA.nodes.map((n) => {
+        const p = pos[n.node_id], isCore = n.node_id === core.node_id, isSel = n.node_id === selectedNodeId, isHidden = zakryjMode && !zakryjRevealed.has(n.node_id);
+        const fill = isSel ? "#1D4ED8" : isCore ? "#1E3A5F" : n.relation === "synonym" ? "#EFF6FF" : n.relation === "antonym" ? "#FFF1F2" : n.relation === "grammar_family" ? "#F5F3FF" : "#F0FDFA";
+        const stroke = isSel ? "#1E40AF" : isCore ? "#0F172A" : n.relation === "synonym" ? "#3B82F6" : n.relation === "antonym" ? "#F43F5E" : n.relation === "grammar_family" ? "#8B5CF6" : "#14B8A6";
+        const txtCol = (isSel || isCore) ? "#FFFFFF" : "#0F172A", subCol = (isSel || isCore) ? "#E2E8F0" : "#475569", w = isCore ? 176 : 168, h = isCore ? 66 : 58;
+        const label = isHidden ? "[?]" : (n.label_l2 + (n.target_cloud_id ? " ↗" : ""));
+        return `<g class="svg-node" onclick="onSvgNodeClick('${escapeHtml(n.node_id)}')" ondblclick="${n.target_cloud_id ? `switchCloud('${escapeHtml(n.target_cloud_id)}', true)` : ''}"><rect x="${p.x - w/2}" y="${p.y - h/2}" width="${w}" height="${h}" rx="16" fill="${fill}" stroke="${stroke}" stroke-width="${isSel ? 3 : 2}" />${srsSet.has(n.node_id) ? `<circle cx="${p.x + w/2 - 12}" cy="${p.y - h/2 + 12}" r="4.5" fill="#10B981" />` : ""}<text x="${p.x}" y="${p.y - (showPlUnderNodes ? 4 : -4)}" text-anchor="middle" fill="${txtCol}" font-size="${isCore ? 15 : 13}" font-weight="800">${escapeHtml(label)}</text>${showPlUnderNodes ? `<text x="${p.x}" y="${p.y + 15}" text-anchor="middle" fill="${subCol}" font-size="10.5" font-weight="600">${escapeHtml(n.label_pl_short)}</text>` : ""}</g>`;
+      }).join("");
+      svg.innerHTML = lines + nodesSvg;
+    }
+    function onSvgNodeClick(nodeId) { selectedNodeId = nodeId; if (zakryjMode) zakryjRevealed.add(nodeId); renderNodeCard(); renderCloudSvg(); }
+
+    function renderCloze() {
+      const items = (DATA.exercises && DATA.exercises.cloze_items) || [], rounds = [...new Set(items.map((x) => x.round || 1))].sort();
+      if (!rounds.includes(currentClozeRound)) currentClozeRound = rounds[0] || 1;
+      document.getElementById("clozeRoundBtns").innerHTML = rounds.map((r) => `<button type="button" onclick="currentClozeRound=${r}; renderCloze();" class="px-2.5 py-1 rounded-lg text-xs font-bold ${r === currentClozeRound ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"}">Runda ${r}</button>`).join("");
+      const st = getCurrentState();
+      document.getElementById("clozeList").innerHTML = items.filter((x) => (x.round || 1) === currentClozeRound).map((item, idx) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col gap-1.5"><div class="text-[11px] font-bold text-indigo-800">${idx + 1}. ${escapeHtml(item.prompt_pl)} <span class="text-slate-400 font-normal">(${escapeHtml(item.hint || "")})</span></div><div class="text-xs font-semibold text-slate-800">${escapeHtml(item.sentence_with_blank)}</div><input type="text" data-cloze-id="${escapeHtml(item.id)}" value="${escapeHtml((st.clozeAnswers || {})[item.id] || "")}" placeholder="Wpisz odpowiedź..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" /><div id="clozeRes_${escapeHtml(item.id)}" class="text-[11px] font-bold"></div></div>`).join("") || `<div class="text-xs text-slate-500">Brak luk w tej chmurze.</div>`;
+    }
+    function checkCloze() {
+      const items = ((DATA.exercises && DATA.exercises.cloze_items) || []).filter((x) => (x.round || 1) === currentClozeRound); if (!items.length) return;
+      const st = getCurrentState(); st.clozeAnswers = st.clozeAnswers || {}; let ok = 0;
+      items.forEach((item) => {
+        const inp = document.querySelector(`[data-cloze-id="${item.id}"]`), val = (inp ? inp.value : "").trim().toLowerCase(); st.clozeAnswers[item.id] = inp ? inp.value : "";
+        const good = [item.answer, ...(item.accepted_variants || [])].map((s) => String(s || "").trim().toLowerCase()).includes(val); if (good) ok++;
+        const res = document.getElementById("clozeRes_" + item.id); if (res) { res.textContent = good ? "✓ Poprawnie!" : `✗ Poprawna odpowiedź: ${item.answer}`; res.className = `text-[11px] font-bold ${good ? "text-emerald-700" : "text-rose-700"}`; }
+      });
+      const pct = Math.round((ok / items.length) * 100); st.clozeScore = pct; saveAppStore();
+      document.getElementById("clozeScoreLabel").textContent = `Wynik: ${ok}/${items.length} (${pct}%)`; updateStatusBadges();
+    }
+    function renderShadowing() {
+      const items = (DATA.exercises && DATA.exercises.shadowing_items) || [];
+      document.getElementById("shadowingList").innerHTML = items.map((s) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col gap-2"><div class="text-sm font-bold text-[#1E3A5F]">${escapeHtml(s.text_l2)}</div><div class="text-[11px] text-indigo-700 font-semibold">${escapeHtml(s.stress_guide || "")}</div><div class="text-xs text-slate-500">${escapeHtml(s.text_pl)}</div><div class="flex flex-wrap gap-1.5">${(s.rates || [0.75, 0.9, 1.0]).map((r) => `<button type="button" onclick="speakText(${JSON.stringify(s.text_l2)}, ${r})" class="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-xs font-bold hover:bg-indigo-50">▶ ${r}x</button>`).join("")}</div></div>`).join("") || `<div class="text-xs text-slate-500">Brak zdań shadowing.</div>`;
+    }
+    function renderTranslate() {
+      const items = (DATA.exercises && DATA.exercises.translate_pool) || [];
+      document.getElementById("translateList").innerHTML = items.map((t, i) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col gap-2"><div class="flex items-center justify-between gap-2"><span class="text-xs font-bold text-slate-800">${i + 1}. ${escapeHtml(t.text_l2)}</span><button type="button" onclick="speakText(${JSON.stringify(t.text_l2)})" class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-xs">🔊</button></div><button type="button" onclick="document.getElementById('trAns_${i}').classList.toggle('hidden')" class="self-start px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-[11px] font-bold text-indigo-800">Pokaż wzorzec PL</button><div id="trAns_${i}" class="hidden p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-950">${escapeHtml(t.ref_pl)}</div></div>`).join("") || `<div class="text-xs text-slate-500">Brak zdań do tłumaczenia.</div>`;
+    }
+    function renderAudioPlaylist() {
+      document.getElementById("audioPlaylist").innerHTML = DATA.nodes.map((n, i) => `<div class="p-2.5 rounded-xl border ${audioActiveIdx === i ? "border-indigo-500 bg-indigo-50" : "border-slate-200 bg-white"} flex items-center justify-between gap-2"><div class="min-w-0"><div class="text-xs font-extrabold text-[#1E3A5F]">${escapeHtml(n.label_l2)} <span class="font-normal text-slate-500">— ${escapeHtml(n.label_pl_short)}</span></div><div class="text-[11px] text-slate-600 truncate">${escapeHtml(n.sentence_l2)}</div></div><button type="button" onclick="speakText(${JSON.stringify(n.label_l2 + '. ' + n.sentence_l2)})" class="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold">▶</button></div>`).join("");
+    }
+    function playAudioAll() {
+      audioPlaybackToken++; const token = audioPlaybackToken; let i = 0;
+      const next = () => { if (token !== audioPlaybackToken || i >= DATA.nodes.length) { audioActiveIdx = -1; renderAudioPlaylist(); return; } audioActiveIdx = i; renderAudioPlaylist(); const n = DATA.nodes[i++]; speakText(`${n.label_l2}. ${n.sentence_l2}`, 0.95, () => setTimeout(next, 350)); }; next();
+    }
+    function renderSynonyms() {
+      const mod = DATA.exercises && DATA.exercises.synonyms_module, box = document.getElementById("synonymsContent");
+      if (!mod) { box.innerHTML = `<div class="text-xs text-slate-500">Ta chmura nie ma modułu synonimów.</div>`; return; }
+      box.innerHTML = `<h2 class="text-sm font-extrabold text-[#1E3A5F]">Synonimy</h2><div class="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-950">${escapeHtml(mod.shared_frame || "")}</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${(mod.contrasts || []).map((c) => `<div class="p-3 rounded-xl border border-slate-200 bg-white"><div class="text-sm font-extrabold text-[#1E3A5F]">${escapeHtml(c.word)} <span class="text-[10px] font-bold text-slate-500">(${escapeHtml(c.register_shift || "")})</span></div><div class="text-xs text-slate-600 mt-0.5">${escapeHtml(c.delta_meaning || "")}</div></div>`).join("")}</div>`;
+    }
+    function renderAntonyms() {
+      const items = (DATA.exercises && DATA.exercises.antonyms_module) || [];
+      document.getElementById("antonymsContent").innerHTML = `<h2 class="text-sm font-extrabold text-[#1E3A5F]">Antonimy</h2>` + (items.map((a) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70"><div class="text-sm font-extrabold text-rose-800">${escapeHtml(a.pair_l2)} <span class="text-xs font-normal text-slate-500">— ${escapeHtml(a.pair_pl)}</span></div><div class="text-xs text-slate-700 mt-1">${escapeHtml(a.direction_sentence_orig || "")} → <strong>${escapeHtml(a.direction_sentence_opposite || "")}</strong></div></div>`).join("") || `<div class="text-xs text-slate-500">Brak antonimów.</div>`);
+    }
+    function renderMixedTest() {
+      const items = (DATA.exercises && DATA.exercises.mixed_test) || [], st = getCurrentState();
+      document.getElementById("mixedList").innerHTML = items.map((m, i) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col gap-1.5"><div class="text-[10px] font-extrabold uppercase text-indigo-700">${i + 1}. ${escapeHtml(m.label || m.type)}</div><div class="text-xs font-semibold text-slate-800 whitespace-pre-line">${escapeHtml(m.prompt)}</div><input type="text" data-mixed-id="${escapeHtml(m.id)}" value="${escapeHtml((st.mixedAnswers || {})[m.id] || "")}" placeholder="Twoja odpowiedź..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" /><div id="mixedRes_${escapeHtml(m.id)}" class="text-[11px] font-bold"></div></div>`).join("") || `<div class="text-xs text-slate-500">Brak pytań w teście mieszanym.</div>`;
+    }
+    function checkMixedTest() {
+      const items = (DATA.exercises && DATA.exercises.mixed_test) || []; if (!items.length) return;
+      const st = getCurrentState(); st.mixedAnswers = st.mixedAnswers || {}; let ok = 0;
+      items.forEach((m) => {
+        const inp = document.querySelector(`[data-mixed-id="${m.id}"]`), val = (inp ? inp.value : "").trim().toLowerCase(); st.mixedAnswers[m.id] = inp ? inp.value : "";
+        const good = [m.answer, ...(m.accepted_answers || [])].map((s) => String(s || "").trim().toLowerCase()).includes(val); if (good) ok++;
+        const res = document.getElementById("mixedRes_" + m.id); if (res) { res.textContent = good ? `✓ Dobrze! ${m.explanation || ""}` : `✗ Wzorzec: ${m.answer}. ${m.explanation || ""}`; res.className = `text-[11px] font-bold ${good ? "text-emerald-700" : "text-rose-700"}`; }
+      });
+      const pct = Math.round((ok / items.length) * 100); st.mixedScore = pct; saveAppStore();
+      document.getElementById("mixedScoreLabel").textContent = `Wynik: ${ok}/${items.length} (${pct}%)`; updateStatusBadges();
+    }
+    function renderSpeaking() {
+      const sp = DATA.exercises && DATA.exercises.speaking_prompt, box = document.getElementById("speakingContent");
+      if (!sp) { box.innerHTML = `<div class="text-xs text-slate-500">Brak zadania speaking.</div>`; return; }
+      const chips = (sp.required_node_ids || []).map((id) => { const n = DATA.nodes.find((x) => x.node_id === id); return `<span class="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-900">${escapeHtml(n ? n.label_l2 : id)}</span>`; }).join("");
+      box.innerHTML = `<h2 class="text-sm font-extrabold text-[#1E3A5F]">Speaking (${sp.duration_sec || 60} s)</h2><p class="text-xs text-slate-700">${escapeHtml(sp.task_pl)}</p><div class="flex flex-wrap gap-1.5">${chips}</div><ul class="list-disc pl-5 text-xs text-slate-600 space-y-1">${(sp.self_check_criteria || []).map((c) => `<li>${escapeHtml(c)}</li>`).join("")}</ul>`;
+    }
+    function getEffectiveQueueLang() { return (appStore.activeLang && appStore.activeLang !== "ALL") ? appStore.activeLang.toUpperCase() : (DATA?.lang_short ? DATA.lang_short.toUpperCase() : "EN"); }
+    function getQueueMode(langCode) { return appStore.queueModeByLang?.[String(langCode || getEffectiveQueueLang()).toUpperCase()] || "SM2_CUSTOM"; }
+    function setQueueMode(langCode, mode) {
+      const code = String(langCode || getEffectiveQueueLang()).toUpperCase();
+      appStore.queueModeByLang = appStore.queueModeByLang || {}; appStore.queueModeByLang[code] = mode;
+      if (mode === "RANDOM") queueRandomSeedMap[code] = Date.now() + Math.random();
+      saveAppStore(); renderQueueModal(); if (currentTab === "srs") renderSrsPanel();
+    }
+    function ensureQueueOrderForLang(langCode) {
+      const code = String(langCode || getEffectiveQueueLang()).toUpperCase(), clouds = getFilteredClouds(code, "ALL", ""), validIds = new Set(clouds.map((c) => c.cloud_id));
+      appStore.queueOrderByLang = appStore.queueOrderByLang || {};
+      let order = Array.isArray(appStore.queueOrderByLang[code]) ? appStore.queueOrderByLang[code].filter((id) => validIds.has(id)) : [];
+      clouds.forEach((c) => { if (!order.includes(c.cloud_id)) order.push(c.cloud_id); });
+      appStore.queueOrderByLang[code] = order; return order;
+    }
+    function getOrderedQueueClouds(langCode) {
+      const code = String(langCode || getEffectiveQueueLang()).toUpperCase(), mode = getQueueMode(code), baseOrder = ensureQueueOrderForLang(code), customIdx = {};
+      baseOrder.forEach((id, idx) => { customIdx[id] = idx; });
+      const enriched = baseOrder.map((id) => getCloudById(id)).filter(Boolean).map((cl) => ({ cloud: cl, stats: getCloudSummaryStats(cl), orderIdx: customIdx[cl.cloud_id] ?? 999 }));
+      if (mode === "CUSTOM") return enriched;
+      if (mode === "LEECH_EF") return enriched.sort((a, b) => (a.stats.isLeech !== b.stats.isLeech) ? (a.stats.isLeech ? -1 : 1) : (a.stats.err10 !== b.stats.err10) ? (b.stats.err10 - a.stats.err10) : (a.stats.ef !== b.stats.ef) ? (a.stats.ef - b.stats.ef) : (a.orderIdx - b.orderIdx));
+      if (mode === "RANDOM") { let seed = Number(queueRandomSeedMap[code] || 1); const rand = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }; const copy = enriched.slice(); for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; } return copy; }
+      return enriched.sort((a, b) => (a.stats.isDue !== b.stats.isDue) ? (a.stats.isDue ? -1 : 1) : (a.stats.isDue && b.stats.isDue && a.stats.isLeech !== b.stats.isLeech) ? (a.stats.isLeech ? -1 : 1) : (a.stats.isDue && b.stats.isDue && a.stats.ef !== b.stats.ef) ? (a.stats.ef - b.stats.ef) : (a.orderIdx - b.orderIdx));
+    }
+    function moveQueueItem(langCode, cloudId, dir) {
+      const order = ensureQueueOrderForLang(langCode), idx = order.indexOf(cloudId), target = idx + dir;
+      if (idx === -1 || target < 0 || target >= order.length) return;
+      [order[idx], order[target]] = [order[target], order[idx]]; appStore.queueOrderByLang[langCode] = order; saveAppStore(); renderQueueModal(); if (currentTab === "srs") renderSrsPanel();
+    }
+    function getNextCloudInQueue(currentCloudId, langCode) {
+      const ordered = getOrderedQueueClouds(String(langCode || DATA?.lang_short || "EN").toUpperCase());
+      if (!ordered.length) return null; if (ordered.length === 1) return ordered[0].cloud.cloud_id === currentCloudId ? null : ordered[0].cloud;
+      const idx = ordered.findIndex((x) => x.cloud.cloud_id === currentCloudId); return ordered[(idx === -1) ? 0 : (idx + 1) % ordered.length].cloud;
+    }
+    function openQueueModal() { queueModalLang = getEffectiveQueueLang(); renderQueueModal(); openModal("queueModal"); }
+    function renderQueueModal() {
+      const avail = getAvailableLanguages(); if (!avail.some((l) => l.code === queueModalLang) && avail.length) queueModalLang = avail[0].code;
+      const lm = getLangMeta(queueModalLang), mode = getQueueMode(queueModalLang);
+      document.getElementById("queueModalSubtitle").textContent = `Kolejka dla języka: ${lm.flag} ${lm.name} (${queueModalLang}) — ustaw własną kolejność lub wybierz algorytm.`;
+      document.getElementById("queueLangBar").innerHTML = avail.map((l) => `<button type="button" onclick="queueModalLang='${l.code}'; renderQueueModal();" class="px-2.5 py-1 rounded-xl text-xs font-bold border transition ${l.code === queueModalLang ? "bg-[#1E3A5F] text-white border-[#1E3A5F]" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"}">${l.flag} ${l.code} (${l.count})</button>`).join("");
+      document.querySelectorAll(".queue-mode-btn").forEach((b) => { const a = b.dataset.queueMode === mode; b.className = `queue-mode-btn px-2.5 py-2 rounded-xl text-[11px] font-bold border transition text-left ${a ? "bg-teal-600 text-white border-teal-700 shadow-xs" : "bg-white text-slate-700 border-slate-200 hover:bg-teal-50"}`; });
+      document.getElementById("btnReshuffleQueue").classList.toggle("hidden", mode !== "RANDOM");
+      const ordered = getOrderedQueueClouds(queueModalLang);
+      document.getElementById("queueStatsLabel").textContent = `${ordered.length} ${pluralChmura(ordered.length)} • Na dziś: ${ordered.filter((x) => x.stats.isDue).length} • Leech: ${ordered.filter((x) => x.stats.isLeech).length}`;
+      document.getElementById("queueItemsList").innerHTML = ordered.map((item, idx) => {
+        const cl = item.cloud, st = item.stats, isActive = cl.cloud_id === DATA.cloud_id;
+        return `<div class="p-2.5 rounded-xl border ${isActive ? "border-teal-500 bg-teal-50/40" : "border-slate-200 bg-white"} flex flex-wrap items-center justify-between gap-2"><div class="flex items-center gap-2.5 min-w-0"><span class="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-xs font-extrabold text-slate-700 shrink-0">#${idx + 1}</span><div class="min-w-0"><div class="flex flex-wrap items-center gap-1.5"><span class="text-sm font-extrabold text-[#1E3A5F]">${escapeHtml(cl.core.term_l2)}</span><span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">${cl.cefr}</span><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${st.statusCls}">${st.statusLabel}</span></div><div class="text-[11px] text-slate-500 truncate">${escapeHtml(cl.core.term_l1)} • EF ${st.ef.toFixed(2)}${st.err10 > 0 ? ` • błędy/10d: ${st.err10}` : ""}</div></div></div><div class="flex items-center gap-1"><button type="button" onclick="moveQueueItem('${queueModalLang}', '${escapeHtml(cl.cloud_id)}', -1)" ${item.orderIdx === 0 ? "disabled" : ""} class="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-30">↑</button><button type="button" onclick="moveQueueItem('${queueModalLang}', '${escapeHtml(cl.cloud_id)}', 1)" ${item.orderIdx >= ordered.length - 1 ? "disabled" : ""} class="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-30">↓</button><button type="button" onclick="switchCloud('${escapeHtml(cl.cloud_id)}', true); closeModal('queueModal');" class="px-2.5 py-1 rounded-lg bg-[#1E3A5F] text-white text-xs font-bold hover:bg-slate-800 ml-1">Otwórz</button></div></div>`;
+      }).join("");
+    }
+    function renderSrsPanel() {
+      const st = getCurrentState(), srs = st.srs || { reps: 0, interval_days: 0, ef: 2.0, due_date: todayIso(), error_dates: [], history_10d: {} };
+      const syn = getCurrentSyntheticScore(), err10 = countRecentErrors10d(srs.error_dates || [], todayIso()), r10 = computeFirstRatings10d(srs.history_10d || {}, todayIso()), nextCloud = getNextCloudInQueue(DATA.cloud_id, DATA.lang_short);
+      document.getElementById("srsPanelContent").innerHTML = `${err10 > 3 ? `<div class="p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs text-rose-900 font-semibold">⚠️ Alert Leech: ${err10} błędów w ostatnich 10 dniach!</div>` : ""}${syn.criticalGate ? `<div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 font-semibold">⛔ Bramka krytyczna: wynik &lt; 50% wymusza ocenę <strong>Trudne</strong>.</div>` : ""}<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center"><div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-bold text-slate-400 uppercase">Powtórki</div><div class="text-lg font-extrabold text-[#1E3A5F]">${srs.reps}</div></div><div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-bold text-slate-400 uppercase">Interwał</div><div class="text-lg font-extrabold text-[#1E3A5F]">${srs.interval_days} d</div></div><div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-bold text-slate-400 uppercase">Współcz. EF</div><div class="text-lg font-extrabold text-[#1E3A5F]">${Number(srs.ef || 2).toFixed(2)}</div></div><div class="p-3 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-bold text-slate-400 uppercase">10 dni (1. ocena)</div><div class="text-sm font-extrabold text-slate-800 mt-1">${r10.text}</div></div></div><div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col gap-3"><div class="text-xs font-bold text-slate-700">Zapisz ocenę sesji dla <strong>${escapeHtml(DATA.core.term_l2)}</strong> (sugestia: <strong>${syn.label}</strong>):</div><div class="grid grid-cols-1 sm:grid-cols-3 gap-2"><button type="button" onclick="rateCurrentCloud(1)" class="px-4 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition">1 · Trudne (0 dni)</button><button type="button" onclick="rateCurrentCloud(3)" class="px-4 py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold hover:bg-amber-600 transition">2 · Średnie (1→3→6 d)</button><button type="button" onclick="rateCurrentCloud(5)" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition">3 · Łatwe (2→5→10 d)</button></div><div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500"><span>Następna powtórka: <strong>${escapeHtml(srs.due_date || todayIso())}</strong></span>${nextCloud ? `<button type="button" onclick="switchCloud('${escapeHtml(nextCloud.cloud_id)}', true); switchTab('cloud');" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${srsJustRated ? "bg-teal-600 text-white hover:bg-teal-700 shadow-xs ring-2 ring-teal-300" : "bg-white border border-teal-300 text-teal-800 hover:bg-teal-50"}">Następna w kolejce: ${escapeHtml(nextCloud.core.term_l2)} →</button>` : ""}</div></div>`;
+    }
+    function rateCurrentCloud(q) { const st = getCurrentState(); st.srs = applySm2Transition(st.srs || {}, q, todayIso()); srsJustRated = true; saveAppStore(); renderSrsPanel(); updateStatusBadges(); showToast(`Zapisano ocenę! Następna powtórka: ${st.srs.due_date}`); }
+    function openLibraryModal() { libBrowseLang = appStore.activeLang || "ALL"; setLibraryModalTab("browse"); renderLibraryBrowse(); openModal("libraryModal"); }
+    function setLibraryModalTab(tab) {
+      libModalTab = tab; const b = document.getElementById("libTabBrowse"), u = document.getElementById("libTabUpload");
+      b.classList.toggle("hidden", tab !== "browse"); b.classList.toggle("flex", tab === "browse"); u.classList.toggle("hidden", tab !== "upload"); u.classList.toggle("flex", tab === "upload");
+      document.getElementById("btnLibTabBrowse").className = `px-3 py-1.5 rounded-t-xl text-xs font-bold ${tab === "browse" ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"}`;
+      document.getElementById("btnLibTabUpload").className = `px-3 py-1.5 rounded-t-xl text-xs font-bold ${tab === "upload" ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-700"}`;
+    }
+    function renderLibraryBrowse() {
+      const langs = getAvailableLanguages();
+      document.getElementById("libLangFilter").innerHTML = `<option value="ALL">Wszystkie języki</option>` + langs.map((l) => `<option value="${l.code}" ${l.code === libBrowseLang ? "selected" : ""}>${l.flag} ${l.name} (${l.count})</option>`).join("");
+      const list = getFilteredClouds(libBrowseLang, libBrowseCefr, libBrowseQuery);
+      document.getElementById("libBrowseList").innerHTML = list.map((cl) => {
+        const st = getCloudSummaryStats(cl), builtIn = isBuiltInCloud(cl.cloud_id);
+        return `<div class="p-3 rounded-xl border border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2"><div><div class="flex flex-wrap items-center gap-1.5"><span>${getLangMeta(cl.lang_short).flag}</span><span class="text-sm font-extrabold text-[#1E3A5F]">${escapeHtml(cl.core.term_l2)}</span><span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">${cl.cefr}</span><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${st.statusCls}">${st.statusLabel}</span></div><div class="text-xs text-slate-500 mt-0.5">${escapeHtml(cl.core.term_l1)} • ${escapeHtml(cl.source_tag || cl.cloud_id)}</div></div><div class="flex items-center gap-1.5"><button type="button" onclick="switchCloud('${escapeHtml(cl.cloud_id)}', true); closeModal('libraryModal');" class="px-3 py-1.5 rounded-lg bg-[#1E3A5F] text-white text-xs font-bold">Otwórz</button><button type="button" onclick="switchCloud('${escapeHtml(cl.cloud_id)}', true); closeModal('libraryModal'); switchTab('editor');" class="px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900">✎</button>${!builtIn ? `<button type="button" onclick="deleteCustomCloudById('${escapeHtml(cl.cloud_id)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">Usuń</button>` : ""}</div></div>`;
+      }).join("") || `<div class="text-xs text-slate-500 p-4 text-center">Brak chmur spełniających filtry.</div>`;
+    }
+    function deleteCustomCloudById(cid) {
+      delete appStore.customCloudsRaw[cid]; if (appStore.activeCloudId === cid) switchCloud("en_c1_arduous", false); delete appStore.cloudStates[cid];
+      saveAppStore(); renderLanguageBar(); renderLibraryBrowse(); showToast("Usunięto wgraną chmurę.");
+    }
+    function validateCloudJsonText(txt) {
+      const box = document.getElementById("cloudValidationPreview"), btn = document.getElementById("btnSaveCloudJson");
+      try {
+        const obj = JSON.parse(txt); if (!obj.cloud_id || !obj.core || !Array.isArray(obj.nodes) || !obj.nodes.length) throw new Error("Brakuje wymaganych pól: cloud_id, core lub nodes[].");
+        pendingCloudRaw = obj; box.className = "p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-xs text-emerald-950 space-y-1.5";
+        box.innerHTML = `<div><strong>✓ Poprawny JSON v1.0:</strong> ${escapeHtml(obj.core.term_l2)} (${escapeHtml(obj.lang_short || "")} ${escapeHtml(obj.cefr || "")}) • węzłów: ${obj.nodes.length}</div>`; btn.disabled = false;
+      } catch (e) { pendingCloudRaw = null; box.className = "p-3 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-900 space-y-1.5"; box.textContent = "✗ Błąd walidacji: " + e.message; btn.disabled = true; }
+      box.classList.remove("hidden");
+    }
+    function openEditorView() {
+      editorDraft = JSON.parse(JSON.stringify(DATA));
+      document.getElementById("editorSubtitle").textContent = `Edycja chmury: ${editorDraft.core.term_l2} (${editorDraft.cloud_id})`;
+      document.getElementById("btnEditorResetBuiltIn").classList.toggle("hidden", !(isBuiltInCloud(editorDraft.cloud_id) && appStore.builtInOverridesRaw[editorDraft.cloud_id]));
+      const secs = [{ id: "core", label: "Rdzeń i metadane" }, { id: "nodes", label: `Węzły (${editorDraft.nodes.length})` }, { id: "raw", label: "Surowy JSON v1.0" }];
+      document.getElementById("editorSectionTabs").innerHTML = secs.map((s) => `<button type="button" onclick="editorSection='${s.id}'; renderEditorSection();" class="px-2.5 py-1 rounded-lg text-xs font-bold ${editorSection === s.id ? "bg-[#1E3A5F] text-white" : "bg-slate-100 text-slate-700"}">${s.label}</button>`).join("");
+      renderEditorSection();
+    }
+    function renderEditorSection() {
+      const body = document.getElementById("editorSectionBody"); if (!editorDraft || !body) return;
+      if (editorSection === "core") {
+        body.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"><label class="flex flex-col gap-1 font-bold text-slate-700">Hasło (L2)<input type="text" value="${escapeHtml(editorDraft.core.term_l2)}" onchange="editorDraft.core.term_l2=this.value" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label><label class="flex flex-col gap-1 font-bold text-slate-700">Znaczenie (PL)<input type="text" value="${escapeHtml(editorDraft.core.term_l1)}" onchange="editorDraft.core.term_l1=this.value" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label><label class="flex flex-col gap-1 font-bold text-slate-700 sm:col-span-2">Definicja (EN / L2)<input type="text" value="${escapeHtml(editorDraft.core.def_l2 || '')}" onchange="editorDraft.core.def_l2=this.value" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label><label class="flex flex-col gap-1 font-bold text-slate-700">Poziom CEFR<input type="text" value="${escapeHtml(editorDraft.cefr)}" onchange="editorDraft.cefr=this.value" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label><label class="flex flex-col gap-1 font-bold text-slate-700">Język (kod)<input type="text" value="${escapeHtml(editorDraft.lang_short)}" onchange="editorDraft.lang_short=this.value.toUpperCase()" class="px-3 py-1.5 rounded-lg border border-slate-300 font-normal" /></label></div>`;
+      } else if (editorSection === "nodes") {
+        body.innerHTML = `<div class="flex justify-end"><button type="button" onclick="editorDraft.nodes.push({node_id:'custom_'+Date.now(),relation:'collocation',label_l2:'nowy zwrot',label_pl_short:'tłumaczenie',label_l1:'tłumaczenie',context_note:'',sentence_l2:'',sentence_pl:'',srs_default:false,target_cloud_id:null}); renderEditorSection();" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">+ Dodaj nowy węzeł</button></div>` + editorDraft.nodes.map((n, i) => `<div class="p-3 rounded-xl border border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs"><input type="text" value="${escapeHtml(n.label_l2)}" onchange="editorDraft.nodes[${i}].label_l2=this.value" placeholder="Zwrot L2" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-bold" /><input type="text" value="${escapeHtml(n.label_pl_short)}" onchange="editorDraft.nodes[${i}].label_pl_short=this.value" placeholder="Etykieta PL (≤4 słowa)" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" /><div class="flex gap-1"><input type="text" value="${escapeHtml(n.target_cloud_id || '')}" onchange="editorDraft.nodes[${i}].target_cloud_id=this.value||null" placeholder="target_cloud_id" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white" />${i > 0 ? `<button type="button" onclick="editorDraft.nodes.splice(${i},1); renderEditorSection();" class="px-2 rounded-lg bg-rose-100 text-rose-700 font-bold">Usuń</button>` : ""}</div></div>`).join("");
+      } else { body.innerHTML = `<textarea id="editorRawJson" rows="16" class="w-full p-3 rounded-xl border border-slate-300 font-mono text-[11px] bg-slate-50">${escapeHtml(JSON.stringify(editorDraft, null, 2))}</textarea>`; }
+    }
+    function saveEditorDraft() {
+      try {
+        if (editorSection === "raw") editorDraft = JSON.parse(document.getElementById("editorRawJson").value);
+        if (isBuiltInCloud(editorDraft.cloud_id)) appStore.builtInOverridesRaw[editorDraft.cloud_id] = editorDraft; else appStore.customCloudsRaw[editorDraft.cloud_id] = editorDraft;
+        saveAppStore(); DATA = JSON.parse(JSON.stringify(editorDraft)); renderLanguageBar(); updateStatusBadges(); showToast("Zapisano zmiany w chmurze!");
+      } catch (e) { showToast("Błąd JSON: " + e.message); }
+    }
+    function openExportModal() {
+      const srsSet = new Set(getCurrentState().srsSelectedIds || []), rows = DATA.nodes.filter((n) => srsSet.has(n.node_id));
+      const lines = rows.map((n) => [(n.export_pl || n.label_l1 || n.label_pl_short).replace(/;/g, ","), (n.export_l2 || n.label_l2).replace(/;/g, ","), (DATA.source_tag || DATA.cloud_id).replace(/;/g, ","), (n.sentence_l2 || "").replace(/;/g, ","), (n.sentence_pl || "").replace(/;/g, ","), (n.export_note || n.context_note || "").replace(/;/g, ",").slice(0, 120)].join(";"));
+      document.getElementById("exportTextarea").value = lines.join("\n"); document.getElementById("exportCountLabel").textContent = `Wybranych fiszek: ${lines.length}`; openModal("exportModal");
+    }
+    function runLogicTests() {
+      const tests = [], add = (name, ok, detail) => tests.push({ name, ok, detail }), all = getAllClouds();
+      add("1. 6 chmur wbudowanych (5 EN + 1 IT)", all.length >= 6 && all.some((c) => c.cloud_id === "it_a1_caffe"), `Liczba: ${all.length}`);
+      add("2. Odmiana pluralChmura", pluralChmura(1) === "chmura" && pluralChmura(2) === "chmury" && pluralChmura(5) === "chmur", "OK");
+      add("3. Linkowanie arduous → demanding", (getCloudById("en_c1_arduous").nodes.find((n) => n.node_id === "syn_1") || {}).target_cloud_id === "en_c1_demanding", "OK");
+      add("4. Linkowanie gruelling → strenuous", (getCloudById("en_c1_gruelling").nodes.find((n) => n.node_id === "syn_2") || {}).target_cloud_id === "en_c1_strenuous", "OK");
+      add("5. Brak literówki demándingly", !JSON.stringify(getCloudById("en_c1_demanding")).includes("demándingly"), "OK");
+      add("6. Włoskie caffè ukrywa Synonimy/Antonimy", !getCloudById("it_a1_caffe").exercises.synonyms_module, "OK");
+      add("7. Włoskie mt_01 bez uciętego 'un'", !getCloudById("it_a1_caffe").exercises.mixed_test[0].accepted_answers.includes("un"), "OK");
+      add("8. Włoskie mt_03 ma typ form_transformation", getCloudById("it_a1_caffe").exercises.mixed_test[1].type === "form_transformation", "OK");
+      add("9. Filtrowanie języka EN", getFilteredClouds("EN", "ALL", "").length >= 5, "OK");
+      add("10. Wyszukiwarka po source_tag (Skipper Unit 2)", getFilteredClouds("ALL", "ALL", "Skipper Unit 2").length >= 3, "OK");
+      const sm2 = applySm2Transition({ reps: 0, interval_days: 0, ef: 2.0, error_dates: [], history_10d: {} }, 5, "2026-01-01");
+      add("11. SM-2 Łatwe: interwał 2 dni", sm2.interval_days === 2 && sm2.due_date === "2026-01-03", sm2.due_date);
+      const sm2Bad = applySm2Transition({ reps: 2, interval_days: 5, ef: 2.0, error_dates: [], history_10d: {} }, 1, "2026-01-01");
+      add("12. SM-2 Trudne: reset reps=0", sm2Bad.reps === 0 && sm2Bad.interval_days === 0, "OK");
+      add("13. Brak średników w eksporcie arduous", !getCloudById("en_c1_arduous").nodes.some((n) => String(n.export_l2 || "").includes(";")), "OK");
+      add("14. Kolejka słów EN zainicjowana", ensureQueueOrderForLang("EN").length >= 5, "OK");
+      add("15. Następna chmura w kolejce EN", !!getNextCloudInQueue("en_c1_arduous", "EN"), "OK");
+      add("16. Kolejka IT niezależna od EN", ensureQueueOrderForLang("IT").length >= 1, "OK");
+      const pass = tests.filter((t) => t.ok).length;
+      document.getElementById("testsSummary").innerHTML = `<span class="${pass === tests.length ? "text-emerald-700" : "text-rose-700"}">Wynik: ${pass}/${tests.length} testów zaliczonych</span>`;
+      document.getElementById("testsOutput").innerHTML = tests.map((t) => `<div class="px-3 py-1.5 rounded-lg border text-xs flex justify-between ${t.ok ? "bg-emerald-50 border-emerald-200 text-emerald-900" : "bg-rose-50 border-rose-200 text-rose-900"}"><span>${t.ok ? "✓" : "✗"} ${escapeHtml(t.name)}</span><span class="font-mono opacity-80">${escapeHtml(t.detail)}</span></div>`).join("");
+    }
+    function initEvents() {
+      document.getElementById("cloudSelect").addEventListener("change", (e) => switchCloud(e.target.value, true));
+      document.getElementById("btnTogglePl").addEventListener("click", () => { showPlUnderNodes = !showPlUnderNodes; updateStatusBadges(); renderNodeCard(); renderCloudSvg(); });
+      document.getElementById("btnToggleZakryj").addEventListener("click", () => { zakryjMode = !zakryjMode; zakryjRevealed = new Set(); document.getElementById("zakryjBanner").classList.toggle("hidden", !zakryjMode); document.getElementById("btnResetZakryj").classList.toggle("hidden", !zakryjMode); updateStatusBadges(); renderNodeCard(); renderCloudSvg(); });
+      document.getElementById("btnResetZakryj").addEventListener("click", window.resetZakryjReveals);
+      document.getElementById("btnCheckCloze").addEventListener("click", checkCloze);
+      document.getElementById("btnCheckMixed").addEventListener("click", checkMixedTest);
+      document.getElementById("btnAudioPlayAll").addEventListener("click", playAudioAll);
+      document.getElementById("btnAudioStop").addEventListener("click", () => { audioPlaybackToken++; audioActiveIdx = -1; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); renderAudioPlaylist(); });
+      document.getElementById("btnBackFromSrs").addEventListener("click", () => switchTab(previousNonSrsTab));
+      document.getElementById("btnOpenCloudSync").addEventListener("click", () => { document.getElementById("cloudSyncUrlInput").value = syncCfg.url || ""; document.getElementById("cloudAutoSyncChk").checked = syncCfg.autoSync !== false; updateCloudSyncUi(); openModal("cloudSyncModal"); });
+      document.getElementById("btnCloudSaveUrl").addEventListener("click", () => { syncCfg.url = document.getElementById("cloudSyncUrlInput").value.trim(); syncCfg.autoSync = document.getElementById("cloudAutoSyncChk").checked; saveSyncCfg(); showToast("Zapisano ustawienia chmury!"); });
+      document.getElementById("btnCloudPushNow").addEventListener("click", () => pushStateToCloud(false));
+      document.getElementById("btnCloudPullNow").addEventListener("click", () => pullStateFromCloud(false));
+      document.getElementById("btnOpenLibrary").addEventListener("click", openLibraryModal);
+      document.getElementById("btnOpenQueue").addEventListener("click", openQueueModal);
+      document.getElementById("btnOpenTests").addEventListener("click", () => openModal("testsModal"));
+      document.getElementById("btnOpenEditor").addEventListener("click", () => switchTab("editor"));
+      document.getElementById("btnOpenExport").addEventListener("click", openExportModal);
+      document.getElementById("btnLibTabBrowse").addEventListener("click", () => setLibraryModalTab("browse"));
+      document.getElementById("btnLibTabUpload").addEventListener("click", () => setLibraryModalTab("upload"));
+      document.getElementById("libSearchInput").addEventListener("input", (e) => { libBrowseQuery = e.target.value; renderLibraryBrowse(); });
+      document.getElementById("libLangFilter").addEventListener("change", (e) => { libBrowseLang = e.target.value; renderLibraryBrowse(); });
+      document.getElementById("libCefrFilter").addEventListener("change", (e) => { libBrowseCefr = e.target.value; renderLibraryBrowse(); });
+      document.getElementById("cloudFileInput").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { document.getElementById("cloudJsonInput").value = r.result; validateCloudJsonText(r.result); }; r.readAsText(f); });
+      document.getElementById("btnValidateCloudJson").addEventListener("click", () => validateCloudJsonText(document.getElementById("cloudJsonInput").value));
+      document.getElementById("btnSaveCloudJson").addEventListener("click", () => { if (!pendingCloudRaw) return; appStore.customCloudsRaw[pendingCloudRaw.cloud_id] = pendingCloudRaw; saveAppStore(); closeModal("libraryModal"); switchCloud(pendingCloudRaw.cloud_id, true); showToast("Dodano nową chmurę!"); });
+      document.querySelectorAll(".queue-mode-btn").forEach((b) => b.addEventListener("click", () => setQueueMode(queueModalLang, b.dataset.queueMode)));
+      document.getElementById("btnReshuffleQueue").addEventListener("click", () => { queueRandomSeedMap[queueModalLang] = Date.now() + Math.random(); renderQueueModal(); });
+      document.getElementById("btnStartQueueFirst").addEventListener("click", () => { const first = getOrderedQueueClouds(queueModalLang)[0]; if (first) { closeModal("queueModal"); switchCloud(first.cloud.cloud_id, true); switchTab("cloud"); } });
+      document.getElementById("btnEditorSave").addEventListener("click", saveEditorDraft);
+      document.getElementById("btnEditorDownload").addEventListener("click", () => { const blob = new Blob([JSON.stringify(editorDraft || DATA, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${(editorDraft || DATA).cloud_id}.json`; a.click(); });
+      document.getElementById("btnEditorResetBuiltIn").addEventListener("click", () => { delete appStore.builtInOverridesRaw[DATA.cloud_id]; saveAppStore(); switchCloud(DATA.cloud_id, false); openEditorView(); showToast("Przywrócono oryginał."); });
+      document.getElementById("btnCopyExport").addEventListener("click", () => { const ta = document.getElementById("exportTextarea"); ta.select(); document.execCommand("copy"); showToast("Skopiowano eksport ; do schowka!"); });
+      document.getElementById("btnRunTests").addEventListener("click", runLogicTests);
+      document.getElementById("btnBackupExport").addEventListener("click", () => { const blob = new Blob([JSON.stringify(appStore, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "user_state.json"; a.click(); });
+      document.getElementById("backupFileInput").addEventListener("change", (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { try { appStore = { ...appStore, ...JSON.parse(r.result) }; saveAppStore(); switchCloud(appStore.activeCloudId, false); showToast("Wczytano kopię zapasową!"); } catch (err) { showToast("Błąd pliku kopii."); } }; r.readAsText(f); });
+      document.querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", () => closeModal(b.dataset.closeModal)));
+    }
+    document.addEventListener("DOMContentLoaded", () => {
+      loadAppStore(); loadSyncCfg();
+      DATA = getCloudById(appStore.activeCloudId) || BUILTIN_CLOUDS[0];
+      initEvents(); renderLanguageBar(); renderBreadcrumbs(); updateStatusBadges(); renderMainTabs(); renderNodeCard(); renderCloudSvg();
+      if (syncCfg.url) pullStateFromCloud(true);
+    });
+  </script>
+</body>
+</html>
